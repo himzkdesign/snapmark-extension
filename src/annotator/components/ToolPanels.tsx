@@ -18,7 +18,7 @@ import {
   WALLPAPERS,
 } from "../constants"
 import { editor, useEditor } from "../editor"
-import { cardProperties, clampBorderWidth } from "../render"
+import { clampBorderWidth } from "../render"
 import type { Device, Shadow } from "../types"
 import { PanelSection, PresetTile, ScrubField, SELECTED_OUTLINE, Swatch } from "./controls"
 
@@ -86,9 +86,7 @@ export function AnnotatePanel() {
                   >
                     {a.id}
                   </span>
-                  <span className="line-clamp-2 min-w-0 text-sm leading-6 break-words">
-                    {a.text || cardProperties(a).map((p) => `${p.label} ${p.value}`).join(" · ")}
-                  </span>
+                  <span className="line-clamp-2 min-w-0 text-sm leading-6 break-words">{a.text}</span>
                 </button>
               </li>
             ))}

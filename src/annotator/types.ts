@@ -29,10 +29,6 @@ export interface Annotation {
   rect: Rect | null
   /** Side the user dragged the card to, or null to place it automatically. */
   side: CardSide | null
-  /** Show the area's width × height in the card. */
-  showSize: boolean
-  /** A colour shown in the card (hex), or null. */
-  color: string | null
 }
 
 export interface BlurRegion extends Rect {

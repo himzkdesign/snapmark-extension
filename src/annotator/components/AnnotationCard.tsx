@@ -1,13 +1,11 @@
 import { Fragment, useLayoutEffect, useRef, useState } from "react"
-import { ChevronDown, RotateCcw, SlidersHorizontal, Trash2 } from "lucide-react"
+import { ChevronDown, RotateCcw, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -20,7 +18,6 @@ import { cn } from "@/lib/utils"
 import { CATEGORY_OPTIONS, categoryColor, categoryLabel, DRAG_THRESHOLD, PIN_RING_R } from "../constants"
 import { editor } from "../editor"
 import { sideToward } from "../layout"
-import { cardProperties, hasContent, type CardProperty } from "../render"
 import type { Annotation, CardPlacement, Category } from "../types"
 
 interface Props {
@@ -41,7 +38,7 @@ interface DragState {
 }
 
 /** Elements inside the card that keep their own pointer behaviour (no card drag). */
-const INTERACTIVE = 'button, textarea, input, label, a, [role="menuitem"]'
+const INTERACTIVE = 'button, textarea, input, a, [role="menuitem"]'
 
 export function AnnotationCard({ annotation: a, placement, originX, originY, viewScale, uiScale, editing }: Props) {
   const ref = useRef<HTMLDivElement>(null)
@@ -69,7 +66,6 @@ export function AnnotationCard({ annotation: a, placement, originX, originY, vie
   // never draw smaller than 1:1 so the text stays comfortable to type.
   const scale = viewScale * uiScale
   const shown = editing ? Math.max(1, scale) : scale
-  const props = cardProperties(a)
 
   // Drag the card to snap it to another side of its pin or area.
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
@@ -139,8 +135,7 @@ export function AnnotationCard({ annotation: a, placement, originX, originY, vie
       <div className="flex items-center gap-2">
         <CategoryMenu annotation={a} />
         {editing && (
-          <div className="ml-auto flex items-center gap-1">
-            <PropertyMenu annotation={a} />
+          <div className="ml-auto flex items-center">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -166,129 +161,7 @@ export function AnnotationCard({ annotation: a, placement, originX, originY, vie
       ) : (
         a.text && <p className="text-sm leading-5 break-words whitespace-pre-wrap">{a.text}</p>
       )}
-      {props.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {props.map((p) =>
-            editing && p.key === "color" ? (
-              <ColorChip key={p.key} annotation={a} prop={p} />
-            ) : (
-              <Chip key={p.key} prop={p} />
-            )
-          )}
-        </div>
-      )}
     </div>
-  )
-}
-
-/** One property: muted label, mono value, optional swatch. Mirrored by `drawCard` in render.ts. */
-function Chip({ prop, className, ...rest }: { prop: CardProperty } & React.ComponentProps<"span">) {
-  return (
-    <span
-      className={cn("inline-flex h-6 max-w-full items-center gap-1 rounded-full bg-muted px-2 text-xs whitespace-nowrap", className)}
-      {...rest}
-    >
-      {prop.swatch && (
-        <span className="size-3 shrink-0 rounded-full ring-1 ring-foreground/10" style={{ backgroundColor: prop.swatch }} />
-      )}
-      <span className="font-medium text-muted-foreground">{prop.label}</span>
-      <span className="truncate font-mono">{prop.value}</span>
-    </span>
-  )
-}
-
-interface EyeDropperCtor {
-  new (): { open: () => Promise<{ sRGBHex: string }> }
-}
-
-function toHexColor(value: string): string | null {
-  if (/^#[0-9a-f]{6}$/i.test(value)) return value.toLowerCase()
-  const m = value.match(/(\d+)\D+(\d+)\D+(\d+)/)
-  if (!m) return null
-  return "#" + m.slice(1, 4).map((n) => Number(n).toString(16).padStart(2, "0")).join("")
-}
-
-/** Colour chip while editing: click to pick a colour from the screen (or a colour input as a fallback). */
-function ColorChip({ annotation: a, prop }: { annotation: Annotation; prop: CardProperty }) {
-  const Dropper = (window as unknown as { EyeDropper?: EyeDropperCtor }).EyeDropper
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <label className="relative inline-flex max-w-full cursor-pointer rounded-full outline-none focus-within:ring-3 focus-within:ring-ring/50">
-          <Chip prop={prop} className="transition-colors hover:bg-accent-foreground/10" />
-          <input
-            type="color"
-            aria-label="Note colour"
-            className="absolute inset-0 cursor-pointer opacity-0"
-            value={a.color ?? "#000000"}
-            onClick={(e) => {
-              e.stopPropagation()
-              if (!Dropper) return
-              e.preventDefault()
-              new Dropper()
-                .open()
-                .then((r) => {
-                  const hex = toHexColor(r.sRGBHex)
-                  if (hex) editor.setColor(a.id, hex)
-                })
-                .catch(() => {})
-            }}
-            onChange={(e) => editor.setColor(a.id, e.target.value)}
-          />
-        </label>
-      </TooltipTrigger>
-      <TooltipContent side="top">{Dropper ? "Pick a colour from the screen" : "Change colour"}</TooltipContent>
-    </Tooltip>
-  )
-}
-
-/** Add measurements to the card, like Figma's "+ Property". */
-function PropertyMenu({ annotation: a }: { annotation: Annotation }) {
-  return (
-    <DropdownMenu modal={false}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="text-muted-foreground"
-              aria-label="Properties"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <SlidersHorizontal />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="top">Properties</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent
-        align="end"
-        className="w-52"
-        onClick={(e) => e.stopPropagation()}
-        onCloseAutoFocus={(e) => e.preventDefault()}
-      >
-        <DropdownMenuLabel className="text-xs text-muted-foreground">Show in card</DropdownMenuLabel>
-        <DropdownMenuCheckboxItem
-          checked={a.showSize && a.rect != null}
-          disabled={!a.rect}
-          onSelect={(e) => e.preventDefault()}
-          onCheckedChange={() => editor.toggleSize(a.id)}
-        >
-          <span className="flex flex-col">
-            Size
-            {!a.rect && <span className="text-xs text-muted-foreground">Drag to highlight an area</span>}
-          </span>
-        </DropdownMenuCheckboxItem>
-        <DropdownMenuCheckboxItem
-          checked={a.color != null}
-          onSelect={(e) => e.preventDefault()}
-          onCheckedChange={(on) => editor.setColor(a.id, on ? editor.sampleColor(a.id) : null)}
-        >
-          Color
-        </DropdownMenuCheckboxItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
   )
 }
 
@@ -347,7 +220,7 @@ function CategoryMenu({ annotation: a }: { annotation: Annotation }) {
 /** Mounted only while editing, so the draft starts from the saved text each time. */
 function CardEditor({ annotation: a }: { annotation: Annotation }) {
   const [text, setText] = useState(a.text)
-  const canSave = hasContent({ ...a, text })
+  const canSave = text.trim().length > 0
   return (
     <>
       <Textarea

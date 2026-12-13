@@ -33,7 +33,6 @@ import {
   computeMockupLayout,
   FONT_MONO,
   FONT_SANS,
-  hasContent,
   pinOf,
   uiScaleFor,
   type CardRect,
@@ -393,8 +392,6 @@ class Editor {
       saved: false,
       rect: r,
       side: null,
-      showSize: false,
-      color: null,
     }
     this.setDoc({ ...this.state.doc, annotations: [...this.annotations, annotation] }, { editingId: id })
     this.relayoutAll()
@@ -426,12 +423,12 @@ class Editor {
     }
   }
 
-  /** Saves the note. With no text and no property there is nothing to keep, so it goes. */
+  /** Saves the note; with no text there is nothing to keep, so it goes. */
   saveAnnotation(id: number, text: string) {
     const a = this.annotations.find((x) => x.id === id)
     if (!a) return
     const trimmed = text.trim()
-    if (!hasContent({ ...a, text: trimmed })) {
+    if (!trimmed) {
       this.deleteAnnotation(id)
       return
     }
@@ -504,30 +501,6 @@ class Editor {
       this.relayoutAll()
     }
     if (commit && a.saved) this.commit()
-  }
-
-  /** Shows or hides the area's size in its card. */
-  toggleSize(id: number) {
-    const a = this.annotations.find((x) => x.id === id)
-    if (!a?.rect) return
-    this.patchAnnotation(id, { showSize: !a.showSize })
-    if (a.saved) this.commit()
-  }
-
-  /** Sets the colour shown in the card; null removes it. */
-  setColor(id: number, color: string | null) {
-    const a = this.annotations.find((x) => x.id === id)
-    if (!a || a.color === color) return
-    this.patchAnnotation(id, { color })
-    if (a.saved) this.commit()
-  }
-
-  /** A starting colour for a note: the area's most common colour, or the pixel under the pin. */
-  sampleColor(id: number): string | null {
-    const a = this.annotations.find((x) => x.id === id)
-    if (!a || !this.shot) return null
-    this.pixels ??= new PixelBuffer(this.shot)
-    return a.rect ? this.pixels.dominantColor(a.rect) : this.pixels.colorAt(a.pinX, a.pinY)
   }
 
   /** Pin centre (screenshot px). */

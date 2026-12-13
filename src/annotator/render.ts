@@ -538,67 +538,13 @@ function wrapLines(c: CanvasRenderingContext2D, text: string, maxWidth: number):
 
 /** Card metrics in CSS px; multiplied by `scale` (canvas px per CSS px). Mirrors AnnotationCard. */
 const CARD = { pad: space(2), radius: space(2), badgeH: space(3), badgePadX: space(1), gap: space(1), font: 14, lineH: 20, badgeFont: 12 }
-/** Property chips: h-6, px-2, gap-1 inside and between, text-xs, 12px swatch. */
-const CHIP = { h: space(3), padX: space(1), gap: HALF_STEP, font: 12, swatch: 12 }
-
-export interface CardProperty {
-  key: "size" | "color"
-  label: string
-  value: string
-  swatch?: string
-}
-
-/** The measurements a card shows, in order (mirrors Figma's annotation properties). */
-export function cardProperties(a: Annotation): CardProperty[] {
-  const out: CardProperty[] = []
-  if (a.showSize && a.rect) {
-    out.push({ key: "size", label: "Size", value: `${Math.round(a.rect.w)} × ${Math.round(a.rect.h)}` })
-  }
-  if (a.color) out.push({ key: "color", label: "Color", value: a.color.toUpperCase(), swatch: a.color })
-  return out
-}
-
-interface ChipBox {
-  prop: CardProperty
-  x: number
-  y: number
-  w: number
-}
-
-/** Lays chips out left to right, wrapping like `flex-wrap gap-1`. Offsets from the row start. */
-function layoutChips(c: CanvasRenderingContext2D, props: CardProperty[], maxWidth: number, s: number) {
-  const boxes: ChipBox[] = []
-  let x = 0
-  let y = 0
-  for (const prop of props) {
-    c.font = `500 ${CHIP.font * s}px ${FONT_SANS}`
-    const lw = c.measureText(prop.label).width
-    c.font = `400 ${CHIP.font * s}px ${FONT_MONO}`
-    const vw = c.measureText(prop.value).width
-    const w = (CHIP.padX * 2 + CHIP.gap + (prop.swatch ? CHIP.swatch + CHIP.gap : 0)) * s + lw + vw
-    if (x > 0 && x + w > maxWidth * WRAP_TOLERANCE) {
-      x = 0
-      y += (CHIP.h + CHIP.gap) * s
-    }
-    boxes.push({ prop, x, y, w: Math.min(w, maxWidth) })
-    x += w + CHIP.gap * s
-  }
-  const height = boxes.length ? y + CHIP.h * s : 0
-  return { boxes, height }
-}
-
 function measureCardHeight(c: CanvasRenderingContext2D, a: Annotation, width: number, s: number) {
   c.save()
   const inner = width - CARD.pad * 2 * s
-  let h = (CARD.pad * 2 + CARD.badgeH) * s
-  if (a.text.trim()) {
-    c.font = `400 ${CARD.font * s}px ${FONT_SANS}`
-    h += (CARD.gap + wrapLines(c, a.text, inner).length * CARD.lineH) * s
-  }
-  const chips = layoutChips(c, cardProperties(a), inner, s)
-  if (chips.boxes.length) h += CARD.gap * s + chips.height
+  c.font = `400 ${CARD.font * s}px ${FONT_SANS}`
+  const n = wrapLines(c, a.text, inner).length
   c.restore()
-  return h
+  return (CARD.pad * 2 + CARD.badgeH + CARD.gap + n * CARD.lineH) * s
 }
 
 function drawCard(c: CanvasRenderingContext2D, a: Annotation, r: CardRect, s: number) {
@@ -631,48 +577,12 @@ function drawCard(c: CanvasRenderingContext2D, a: Annotation, r: CardRect, s: nu
   c.fillText(label, bx + CARD.badgePadX * s, by + bh / 2)
 
   // Body
-  let y = by + bh
-  if (a.text.trim()) {
-    c.fillStyle = "#171717"
-    c.font = `400 ${CARD.font * s}px ${FONT_SANS}`
-    c.textBaseline = "top"
-    const lines = wrapLines(c, a.text, inner)
-    const textTop = y + CARD.gap * s
-    const leading = ((CARD.lineH - CARD.font) / 2) * s
-    lines.forEach((line, i) => c.fillText(line, bx, textTop + i * CARD.lineH * s + leading))
-    y = textTop + lines.length * CARD.lineH * s
-  }
-
-  // Property chips
-  const chips = layoutChips(c, cardProperties(a), inner, s)
-  const rowTop = y + CARD.gap * s
-  for (const { prop, x, y: cy, w } of chips.boxes) {
-    const left = bx + x
-    const top = rowTop + cy
-    const mid = top + (CHIP.h * s) / 2
-    c.fillStyle = "#f5f3f1"
-    roundRectPath(c, left, top, w, CHIP.h * s, (CHIP.h * s) / 2)
-    c.fill()
-    let tx = left + CHIP.padX * s
-    if (prop.swatch) {
-      c.beginPath()
-      c.arc(tx + (CHIP.swatch * s) / 2, mid, (CHIP.swatch * s) / 2, 0, Math.PI * 2)
-      c.fillStyle = prop.swatch
-      c.fill()
-      c.strokeStyle = "rgba(0,0,0,0.12)"
-      c.lineWidth = Math.max(1, s)
-      c.stroke()
-      tx += (CHIP.swatch + CHIP.gap) * s
-    }
-    c.textBaseline = "middle"
-    c.font = `500 ${CHIP.font * s}px ${FONT_SANS}`
-    c.fillStyle = "#777169"
-    c.fillText(prop.label, tx, mid)
-    tx += c.measureText(prop.label).width + CHIP.gap * s
-    c.font = `400 ${CHIP.font * s}px ${FONT_MONO}`
-    c.fillStyle = "#171717"
-    c.fillText(prop.value, tx, mid)
-  }
+  c.fillStyle = "#171717"
+  c.font = `400 ${CARD.font * s}px ${FONT_SANS}`
+  c.textBaseline = "top"
+  const textTop = by + bh + CARD.gap * s
+  const leading = ((CARD.lineH - CARD.font) / 2) * s
+  wrapLines(c, a.text, inner).forEach((line, i) => c.fillText(line, bx, textTop + i * CARD.lineH * s + leading))
   c.restore()
 }
 
@@ -689,11 +599,6 @@ function drawConnector(c: CanvasRenderingContext2D, x1: number, y1: number, x2: 
   c.restore()
 }
 
-/** True when a note has something to show: text or a property. */
-export function hasContent(a: Annotation): boolean {
-  return a.text.trim().length > 0 || cardProperties(a).length > 0
-}
-
 /**
  * Flattened PNG: scene + connectors + simplified cards.
  * `cardRects` are in canvas px; `scale` is canvas px per UI px (see `uiScaleFor`).
@@ -708,7 +613,7 @@ export function buildExportCanvas(
   const out = document.createElement("canvas")
   out.width = base.width
   out.height = base.height
-  const annotations = doc.annotations.filter((a) => a.saved && hasContent(a))
+  const annotations = doc.annotations.filter((a) => a.saved && a.text.trim())
   drawScene(out, { base, doc: { ...doc, annotations }, placements, uiScale: scale })
   const c = out.getContext("2d")!
   const ring = PIN_RING_R * scale

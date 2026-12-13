@@ -47,7 +47,6 @@ Annotations and blur regions are stored in **screenshot coordinates**, so changi
 - **Click an area** to open its note. While it's open, drag the area to move it or its handles to resize it, or use the arrow keys (Shift for 10px). Small areas show only corner handles, outside the area, so the inside still moves it. Where areas are nested, a click picks the smallest. Dragging inside an area draws a new one, and holding ⌥ drops a pin there.
 - An area's pin sits **just outside** it, on the side facing its card, so it never covers what was highlighted.
 - **Cards place themselves**: see `layout.ts`. Drag a card to snap it to another side, and choose *Reset card position* in its category menu to go back to automatic placement.
-- **Properties** (the sliders button on an open card): the area's size, or a colour (taken from the area's most common colour, and changed with the eyedropper). A note can have properties and no text.
 
 ## Shortcuts
 
