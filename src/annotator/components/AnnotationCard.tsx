@@ -38,7 +38,7 @@ interface DragState {
 }
 
 /** Elements inside the card that keep their own pointer behaviour (no card drag). */
-const INTERACTIVE = 'button, textarea, input, a, [role="menuitem"]'
+const INTERACTIVE = 'button, textarea, input, a, [role^="menuitem"]'
 
 export function AnnotationCard({ annotation: a, placement, originX, originY, viewScale, uiScale, editing }: Props) {
   const ref = useRef<HTMLDivElement>(null)
@@ -70,7 +70,11 @@ export function AnnotationCard({ annotation: a, placement, originX, originY, vie
   // Drag the card to snap it to another side of its pin or area.
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
     e.stopPropagation()
-    if (e.button !== 0 || (e.target as Element).closest(INTERACTIVE)) return
+    // React bubbles events from portals (the category menu) through the card; those
+    // aren't drags. Capturing the pointer there would swallow the menu item's click.
+    const target = e.target as Element
+    if (!e.currentTarget.contains(target)) return
+    if (e.button !== 0 || target.closest(INTERACTIVE)) return
     drag.current = { x: e.clientX, y: e.clientY, dragging: false }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
@@ -124,7 +128,8 @@ export function AnnotationCard({ annotation: a, placement, originX, originY, vie
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
-      onClick={() => {
+      onClick={(e) => {
+        if (!e.currentTarget.contains(e.target as Node)) return
         if (justDragged.current) {
           justDragged.current = false
           return
