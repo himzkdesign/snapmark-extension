@@ -25,10 +25,12 @@ interface Props {
   originX: number
   originY: number
   viewScale: number
+  /** Canvas px per UI px; the card is drawn at viewScale × uiScale so it zooms with the image. */
+  uiScale: number
   editing: boolean
 }
 
-export function AnnotationCard({ annotation: a, placement, originX, originY, viewScale, editing }: Props) {
+export function AnnotationCard({ annotation: a, placement, originX, originY, viewScale, uiScale, editing }: Props) {
   const ref = useRef<HTMLDivElement>(null)
 
   // Report rendered size so the store can place the card and draw its connector.
@@ -47,6 +49,10 @@ export function AnnotationCard({ annotation: a, placement, originX, originY, vie
 
   const left = (a.pinX + originX + (placement?.dx ?? 0)) * viewScale
   const top = (a.pinY + originY + (placement?.dy ?? 0)) * viewScale
+  // Cards zoom with the screenshot (what you see is what you export). While editing,
+  // never draw smaller than 1:1 so the text stays comfortable to type.
+  const scale = viewScale * uiScale
+  const shown = editing ? Math.max(1, scale) : scale
 
   return (
     <div
@@ -56,7 +62,13 @@ export function AnnotationCard({ annotation: a, placement, originX, originY, vie
         "pointer-events-auto absolute z-10 flex flex-col gap-2 rounded-xl border bg-card p-4 text-card-foreground shadow-md",
         editing ? "w-64" : "w-max max-w-80 min-w-44 cursor-pointer transition-colors hover:border-ring/50"
       )}
-      style={{ left, top, visibility: placement ? "visible" : "hidden" }}
+      style={{
+        left,
+        top,
+        visibility: placement ? "visible" : "hidden",
+        transform: `scale(${shown})`,
+        transformOrigin: "top left",
+      }}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={() => {
         if (!editing) editor.startEditing(a.id)

@@ -25,6 +25,22 @@ export function useShortcuts() {
         void downloadPng()
         return
       }
+      // Zoom: ⌘+ / ⌘− / ⌘0 (instead of zooming the whole page).
+      if (mod && (key === "=" || key === "+")) {
+        e.preventDefault()
+        editor.zoomBy(1.25)
+        return
+      }
+      if (mod && (key === "-" || key === "_")) {
+        e.preventDefault()
+        editor.zoomBy(1 / 1.25)
+        return
+      }
+      if (mod && key === "0") {
+        e.preventDefault()
+        editor.setZoom(null)
+        return
+      }
       if (isTypingTarget(e.target)) return
 
       if (mod && key === "z") {

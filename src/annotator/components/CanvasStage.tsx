@@ -1,4 +1,8 @@
-import { useEffect, useLayoutEffect, useRef } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { Maximize, Minus, Plus } from "lucide-react"
+
+import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 import { BLUR_HANDLE_HIT, BLUR_MIN_SIZE, DRAG_THRESHOLD, PIN_HIT_DIST } from "../constants"
 import { editor, useEditor } from "../editor"
@@ -64,6 +68,8 @@ export function CanvasStage() {
   const hoveredBlurId = useEditor((s) => s.hoveredBlurId)
   const selectedBlurId = useEditor((s) => s.selectedBlurId)
   const tool = useEditor((s) => s.tool)
+  const zoom = useEditor((s) => s.zoom)
+  const [area, setArea] = useState({ w: 0, h: 0 })
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const scrollRef = useRef<HTMLElement>(null)
@@ -80,6 +86,7 @@ export function CanvasStage() {
       base,
       doc,
       chrome: { draft, activeBlurIds: [hoveredBlurId, selectedBlurId], showBlurOutlines: tool === "blur" },
+      uiScale: editor.getState().uiScale,
     })
     const w = canvas.getBoundingClientRect().width
     if (w) editor.setViewScale(w / canvas.width)
@@ -98,6 +105,39 @@ export function CanvasStage() {
   }, [])
 
   useEffect(() => () => cancelAnimationFrame(measureFrame.current), [])
+
+  // Available room for "fit", and pinch / ⌘-scroll zoom anchored at the cursor.
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => {
+      const cs = getComputedStyle(el)
+      const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)
+      const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom)
+      setArea({ w: el.clientWidth - padX, h: el.clientHeight - padY })
+    })
+    ro.observe(el)
+    function onWheel(e: WheelEvent) {
+      if (!e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      const canvas = canvasRef.current
+      if (!canvas) return
+      const before = canvas.getBoundingClientRect()
+      const fx = (e.clientX - before.left) / before.width
+      const fy = (e.clientY - before.top) / before.height
+      editor.zoomBy(Math.exp(-e.deltaY * 0.01))
+      requestAnimationFrame(() => {
+        const after = canvas.getBoundingClientRect()
+        el!.scrollLeft += after.left + fx * after.width - e.clientX
+        el!.scrollTop += after.top + fy * after.height - e.clientY
+      })
+    }
+    el.addEventListener("wheel", onWheel, { passive: false })
+    return () => {
+      ro.disconnect()
+      el.removeEventListener("wheel", onWheel)
+    }
+  }, [])
 
   /** Pointer → screenshot coordinates. */
   function toDoc(ev: React.PointerEvent) {
@@ -119,7 +159,7 @@ export function CanvasStage() {
     if (s.tool === "hand") {
       cursor = act.kind === "pan" ? "grabbing" : "grab"
     } else if (s.tool === "annotate") {
-      const pin = editor.pinAt(x, y, PIN_HIT_DIST)
+      const pin = editor.pinAt(x, y, PIN_HIT_DIST * s.uiScale)
       if (act.kind === "pin-drag") cursor = "grabbing"
       else if (pin && (s.editingId == null || pin.id === s.editingId)) cursor = "grab"
       else cursor = s.editingId == null ? "crosshair" : "default"
@@ -147,7 +187,7 @@ export function CanvasStage() {
       ev.currentTarget.setPointerCapture(ev.pointerId)
       interaction.current = { kind: "pan", cx: ev.clientX, cy: ev.clientY, left: el.scrollLeft, top: el.scrollTop }
     } else if (s.tool === "annotate") {
-      const hit = editor.pinAt(p.x, p.y, PIN_HIT_DIST)
+      const hit = editor.pinAt(p.x, p.y, PIN_HIT_DIST * s.uiScale)
       if (s.editingId != null && hit?.id !== s.editingId) return
       ev.currentTarget.setPointerCapture(ev.pointerId)
       if (hit) {
@@ -278,25 +318,83 @@ export function CanvasStage() {
 
   if (!base) return null
 
+  // Fit: the whole canvas in view (long full-page captures fit their width), never enlarged.
+  const fitW = area.w > 0 ? area.w / base.width : 1
+  const fitH = area.h > 0 ? area.h / base.height : 1
+  const fit = Math.min(1, base.height / base.width > 2 ? fitW : Math.min(fitW, fitH))
+  const scale = zoom ?? fit
+
   return (
-    <main ref={scrollRef} className="min-w-0 flex-1 overflow-auto bg-canvas p-10">
-      <div className="relative mx-auto w-fit max-w-full rounded-sm shadow-sm ring-1 ring-foreground/5">
-        <canvas
-          ref={canvasRef}
-          width={base.width}
-          height={base.height}
-          aria-label="Screenshot canvas"
-          className="block h-auto max-w-full touch-none select-none"
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={(e) => finishInteraction(e, false)}
-          onPointerCancel={(e) => finishInteraction(e, true)}
-          onPointerLeave={onPointerLeave}
-        />
-        <MeasureOverlay />
-        <AnnotationLayer />
-        <BlurTrash />
+    <div className="relative flex min-w-0 flex-1 flex-col">
+      <main ref={scrollRef} className="flex min-h-0 flex-1 overflow-auto p-8">
+        <div className="relative m-auto shrink-0 animate-in rounded-sm shadow-lg ring-1 ring-foreground/5 duration-300 fade-in-0 zoom-in-95">
+          <canvas
+            ref={canvasRef}
+            width={base.width}
+            height={base.height}
+            aria-label="Screenshot canvas"
+            className="block h-auto touch-none select-none"
+            style={{ width: Math.max(1, Math.round(base.width * scale)) }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={(e) => finishInteraction(e, false)}
+            onPointerCancel={(e) => finishInteraction(e, true)}
+            onPointerLeave={onPointerLeave}
+          />
+          <MeasureOverlay />
+          <AnnotationLayer />
+          <BlurTrash />
+        </div>
+      </main>
+      <ZoomBar fitted={zoom == null} />
+    </div>
+  )
+}
+
+const isMac = navigator.platform.toUpperCase().includes("MAC")
+const MOD = isMac ? "⌘" : "Ctrl+"
+
+function ZoomBar({ fitted }: { fitted: boolean }) {
+  const vs = useEditor((s) => s.viewScale)
+  const item = (label: string, onClick: () => void, icon: React.ReactNode, shortcut: string) => (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={label} onClick={onClick}>
+          {icon}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="top">
+        {label} <span className="text-background/60">{shortcut}</span>
+      </TooltipContent>
+    </Tooltip>
+  )
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center">
+      <div className="pointer-events-auto flex items-center gap-1 rounded-full bg-background/90 p-1 shadow-lg ring-1 ring-foreground/10 backdrop-blur">
+        {item("Zoom out", () => editor.zoomBy(1 / 1.25), <Minus />, `${MOD}−`)}
+        <span className="w-12 text-center text-xs font-medium tabular-nums" aria-live="polite">
+          {Math.round(vs * 100)}%
+        </span>
+        {item("Zoom in", () => editor.zoomBy(1.25), <Plus />, `${MOD}+`)}
+        <span className="mx-1 h-4 w-px bg-border" />
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant={fitted ? "secondary" : "ghost"}
+              size="sm"
+              className="h-8"
+              aria-pressed={fitted}
+              onClick={() => editor.setZoom(null)}
+            >
+              <Maximize />
+              Fit
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top">
+            Fit to window <span className="text-background/60">{MOD}0</span>
+          </TooltipContent>
+        </Tooltip>
       </div>
-    </main>
+    </div>
   )
 }

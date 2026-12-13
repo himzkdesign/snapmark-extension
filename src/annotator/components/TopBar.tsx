@@ -1,14 +1,23 @@
-import { Copy, Download, MessageSquareText, Redo2, Undo2 } from "lucide-react"
+import { ChevronDown, Copy, Download, FileImage, MessageSquareText, Redo2, Undo2 } from "lucide-react"
 
 import { Logo } from "@/components/Logo"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { FEEDBACK_FORM_URL } from "../constants"
 import { editor, useEditor } from "../editor"
-import { copyPng, downloadPng } from "../exportActions"
+import { copyPng, downloadImage, downloadPng } from "../exportActions"
 
 const isMac = navigator.platform.toUpperCase().includes("MAC")
 const MOD = isMac ? "⌘" : "Ctrl"
@@ -120,10 +129,48 @@ export function TopBar() {
           <Copy />
           Copy
         </ShortcutButton>
-        <ShortcutButton disabled={!ready} onClick={downloadPng} label="Download PNG" shortcut={[MOD, "S"]}>
-          <Download />
-          Download
-        </ShortcutButton>
+        <div className="flex items-center">
+          <ShortcutButton
+            disabled={!ready}
+            onClick={downloadPng}
+            label="Download PNG"
+            shortcut={[MOD, "S"]}
+            className="rounded-r-none pr-2"
+          >
+            <Download />
+            Download
+          </ShortcutButton>
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                size="icon-sm"
+                disabled={!ready}
+                aria-label="More export options"
+                className="w-8 rounded-l-none border-l border-primary-foreground/20"
+              >
+                <ChevronDown />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel className="text-xs text-muted-foreground">Export as</DropdownMenuLabel>
+              <DropdownMenuItem onSelect={() => void downloadImage("png")}>
+                <FileImage />
+                PNG
+                <DropdownMenuShortcut>{MOD}S</DropdownMenuShortcut>
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void downloadImage("jpg")}>
+                <FileImage />
+                JPG
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => void copyPng()}>
+                <Copy />
+                Copy to clipboard
+                <DropdownMenuShortcut>{MOD}C</DropdownMenuShortcut>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
     </header>
   )

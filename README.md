@@ -34,8 +34,8 @@ Load it in Chrome:
 | `render.ts` | Canvas drawing: the mockup frame, the scene, and the flattened PNG export. |
 | `layout.ts` | Places each note card next to its pin (tries right, then left, bottom, top). |
 | `measure.ts` | Finds UI regions with a flood fill over the screenshot's pixels. |
-| `components/` | Top bar, tool rail and inspector panel, canvas stage, annotation cards, measure overlay. |
-| `exportActions.ts` | Copy and download of the flattened PNG (buttons and shortcuts share them). |
+| `components/` | Top bar, tool rail and inspector, canvas stage with zoom bar, annotation cards, measure overlay, inspector controls (`controls.tsx`). |
+| `exportActions.ts` | Copy, and download as PNG or JPG (buttons and shortcuts share them). |
 
 Each annotator tab keeps its screenshot in IndexedDB under `tab:<id>`, so reloading the tab keeps it. The service worker deletes it when the tab closes. Closing or reloading with notes, blurs or a mockup asks for confirmation first.
 
@@ -52,6 +52,7 @@ Annotations and blur regions are stored in **screenshot coordinates**, so changi
 | `Delete` | Remove the selected blur region |
 | `⌘Z` / `⌘⇧Z` | Undo / redo |
 | `⌘S` | Download PNG |
+| `⌘+` / `⌘−` / `⌘0` | Zoom in / out / fit (pinch or ⌘-scroll also zooms) |
 | `⌘C` | Copy the image (when no text is selected) |
 | `⌘V` | Paste an image to annotate (when no screenshot is open) |
 

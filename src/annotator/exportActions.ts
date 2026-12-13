@@ -3,21 +3,28 @@ import { toast } from "sonner"
 import { sanitizeFilename } from "@/lib/filename"
 import { editor } from "./editor"
 
-function toBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+export type ExportFormat = "png" | "jpg"
+
+function toBlob(canvas: HTMLCanvasElement, format: ExportFormat = "png"): Promise<Blob> {
+  const type = format === "jpg" ? "image/jpeg" : "image/png"
   return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob failed"))), "image/png")
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob failed"))), type, 0.92)
   )
 }
 
 export async function downloadPng() {
+  return downloadImage("png")
+}
+
+export async function downloadImage(format: ExportFormat) {
   if (editor.getState().status !== "ready") return
   try {
     const canvas = editor.exportCanvas()
     if (!canvas) return
-    const url = URL.createObjectURL(await toBlob(canvas))
+    const url = URL.createObjectURL(await toBlob(canvas, format))
     const a = document.createElement("a")
     a.href = url
-    a.download = `${sanitizeFilename(editor.getState().filename)}.png`
+    a.download = `${sanitizeFilename(editor.getState().filename)}.${format}`
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 10_000)
   } catch (err) {

@@ -25,7 +25,7 @@ import {
 } from "./constants"
 import { placeCard } from "./layout"
 import { PixelBuffer } from "./measure"
-import { buildExportCanvas, composeBase, FONT_MONO, FONT_SANS, type CardRect } from "./render"
+import { buildExportCanvas, composeBase, FONT_MONO, FONT_SANS, uiScaleFor, type CardRect } from "./render"
 import type {
   Annotation,
   BaseLayer,
@@ -55,12 +55,18 @@ export interface EditorState {
   cardSizes: Record<number, { w: number; h: number }>
   /** On-screen CSS px per canvas px. */
   viewScale: number
+  /** Chosen zoom (CSS px per canvas px), or null to fit the canvas to the window. */
+  zoom: number | null
+  /** Canvas px per UI px for pins and note cards (fixed per screenshot). */
+  uiScale: number
   canUndo: boolean
   canRedo: boolean
   filename: string
 }
 
 const HISTORY_LIMIT = 100
+export const ZOOM_MIN = 0.1
+export const ZOOM_MAX = 4
 const EMPTY_MEASURE: MeasureState = { hover: null, a: null, b: null }
 
 const initialDoc: DocState = {
@@ -133,6 +139,8 @@ class Editor {
     placements: {},
     cardSizes: {},
     viewScale: 1,
+    zoom: null,
+    uiScale: 1,
     canUndo: false,
     canRedo: false,
     filename: defaultExportFilename(),
@@ -221,7 +229,7 @@ class Editor {
     this.pixels = null
     this.history = [initialDoc]
     this.index = 0
-    this.update({ status: "ready", base: composeBase(img, initialDoc.mockup), doc: initialDoc })
+    this.update({ status: "ready", base: composeBase(img, initialDoc.mockup), doc: initialDoc, zoom: null, uiScale: uiScaleFor(img.naturalWidth) })
     this.syncHistoryFlags()
   }
 
@@ -412,11 +420,20 @@ class Editor {
     this.update({ cardSizes, placements })
   }
 
+  /** Zoom to an absolute scale, or null to fit. */
+  setZoom(zoom: number | null) {
+    const z = zoom == null ? null : Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom))
+    if (z !== this.state.zoom) this.update({ zoom: z })
+  }
+
+  zoomBy(factor: number) {
+    this.setZoom((this.state.zoom ?? this.state.viewScale) * factor)
+  }
+
   setViewScale(viewScale: number) {
     if (!Number.isFinite(viewScale) || viewScale <= 0) return
     if (Math.abs(viewScale - this.state.viewScale) < 1e-4) return
     this.update({ viewScale })
-    this.relayoutAll()
   }
 
   /** Card rect on the canvas (canvas px), from its placement and reported size. */
@@ -424,20 +441,20 @@ class Editor {
     const p = placements[a.id]
     const base = this.state.base
     if (!p || !base) return null
-    const vs = this.state.viewScale || 1
+    const u = this.state.uiScale
     const size = this.state.cardSizes[a.id] ?? { w: CARD_WIDTH, h: CARD_FALLBACK_HEIGHT }
     return {
       left: a.pinX + base.originX + p.dx,
       top: a.pinY + base.originY + p.dy,
-      width: size.w / vs,
-      height: size.h / vs,
+      width: size.w * u,
+      height: size.h * u,
     }
   }
 
   private computePlacement(a: Annotation, placements: Record<number, CardPlacement>): CardPlacement | null {
     const base = this.state.base
     if (!base) return null
-    const vs = this.state.viewScale || 1
+    const u = this.state.uiScale
     const size = this.state.cardSizes[a.id] ?? { w: CARD_WIDTH, h: CARD_FALLBACK_HEIGHT }
     const others = this.annotations
       .filter((o) => o.id !== a.id)
@@ -446,12 +463,12 @@ class Editor {
     return placeCard({
       pinX: a.pinX + base.originX,
       pinY: a.pinY + base.originY,
-      width: size.w / vs,
-      height: size.h / vs,
+      width: size.w * u,
+      height: size.h * u,
       canvasW: base.width,
       canvasH: base.height,
-      pinGap: PIN_RING_R + CARD_GAP / vs,
-      gap: CARD_GAP / vs,
+      pinGap: (PIN_RING_R + CARD_GAP) * u,
+      gap: CARD_GAP * u,
       others,
     })
   }
@@ -571,14 +588,14 @@ class Editor {
   /* ——— Export ——— */
 
   exportCanvas(): HTMLCanvasElement | null {
-    const { base, doc, placements, viewScale } = this.state
+    const { base, doc, placements, uiScale } = this.state
     if (!base) return null
     const rects: Record<number, CardRect> = {}
     for (const a of doc.annotations) {
       const r = this.cardRect(a)
       if (r) rects[a.id] = r
     }
-    return buildExportCanvas(base, doc, placements, rects, 1 / (viewScale || 1))
+    return buildExportCanvas(base, doc, placements, rects, uiScale)
   }
 }
 

@@ -56,7 +56,13 @@ Not allowed: `0.5`, `1.5`, `2.5`, `3`, `3.5`, `5`, `7` and other odd steps.
 
 **Control sizes:** 24 (`xs`), 32 (`sm`), 40 (`default`), 48 (`lg`). Icons are 16px, or 20px in the sidebar rail. Other sizes stay on the 4pt grid.
 
-**App chrome:** top bar 56px, tool rail 88px on the left, inspector 288px on the right (56px header, 16px padding), workspace padding 40px. The inspector shows the active tool's hint and options. It is hidden, and the rail disabled, until an image is open.
+**App chrome:** top bar 56px. Below it, the workspace (`bg-dots`: warm canvas with a 16px dot grid) holds floating cards with 16px gaps: the tool rail (88px, a highlight slides to the active tool), the canvas stage, and the inspector (288px, 56px header, 16px padding). The inspector is hidden, and the rail disabled, until an image is open. A floating zoom bar (− % + Fit) sits at the bottom of the stage.
+
+**Inspector controls:** collapsible `PanelSection`s; `ScrubField` (a slider shaped like an input: label left, value right, the fill shows the value; drag, click or use the arrow keys) for numbers; `PresetTile` (a small visual preview with a caption) for frames and shadows; `Swatch` for wallpapers and colors. These live in `src/annotator/components/controls.tsx`.
+
+**Motion:** keep it short and purposeful. Inspector content fades and slides in when the tool changes (300ms). The rail highlight springs to the active tool. Swatches scale up slightly on hover. The canvas fades and zooms in when it loads.
+
+**Scale:** pins, note cards and mockup sizes (padding, radius, border, browser bar) are in UI px. They are multiplied by `uiScaleFor(shotWidth)` (2 for a 2560px Retina capture of a 1280px page), so annotations zoom with the image and the export looks the same at any zoom or window size.
 
 **Canvas and export:** use `space()` and `HALF_STEP` from `src/lib/spacing.ts`. This covers pins (32px with a 40px ring), card padding (16px), the browser frame's toolbar (48px), mockup padding (24 / 48 / 80px) and shadow offsets.
 

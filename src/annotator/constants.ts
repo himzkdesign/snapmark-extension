@@ -56,50 +56,68 @@ export const MEASURE_TOLERANCE = 28
 export const MOCKUP_BAR_H = space(6)
 export const BORDER_WIDTH_MAX = 20
 
+/* Mockup ranges (canvas px, on the 4/8pt grid) */
+export const PADDING_MAX = space(20)
+export const RADIUS_MAX = space(6)
+
+/**
+ * Mesh-gradient wallpapers: a base colour plus soft radial blobs. Drawn on the
+ * canvas for export and as CSS for thumbnails, from the same numbers.
+ * Blob: x, y (0–1 of the canvas), r (0–1 of the distance to the farthest corner), colour.
+ */
+export interface Wallpaper {
+  id: string
+  label: string
+  base: string
+  blobs: [number, number, number, string][]
+}
+
+export const WALLPAPERS: Wallpaper[] = [
+  { id: "wp:lilac", label: "Lilac", base: "#f3efff", blobs: [[0.1, 0.1, 0.8, "#c4b5fd"], [0.95, 0.2, 0.7, "#fbcfe8"], [0.6, 1, 0.8, "#fed7aa"]] },
+  { id: "wp:aurora", label: "Aurora", base: "#0f172a", blobs: [[0.15, 0.15, 0.75, "#7c3aed"], [0.9, 0.3, 0.7, "#06b6d4"], [0.45, 1, 0.75, "#10b981"]] },
+  { id: "wp:peach", label: "Peach", base: "#fff7ed", blobs: [[0, 0, 0.8, "#fdba74"], [1, 0.3, 0.7, "#f9a8d4"], [0.4, 1, 0.8, "#fde68a"]] },
+  { id: "wp:ocean", label: "Ocean", base: "#0c4a6e", blobs: [[0.2, 0.1, 0.8, "#38bdf8"], [0.9, 0.9, 0.8, "#6366f1"], [0.75, 0.15, 0.5, "#2dd4bf"]] },
+  { id: "wp:mint", label: "Mint", base: "#ecfdf5", blobs: [[0.1, 0.2, 0.8, "#6ee7b7"], [0.9, 0.85, 0.8, "#93c5fd"], [0.85, 0.1, 0.5, "#d9f99d"]] },
+  { id: "wp:sunset", label: "Sunset", base: "#7c2d12", blobs: [[0.1, 0.95, 0.85, "#f97316"], [0.9, 0.1, 0.8, "#db2777"], [0.5, 0.5, 0.45, "#facc15"]] },
+  { id: "wp:dusk", label: "Dusk", base: "#1e1b4b", blobs: [[0, 1, 0.9, "#db2777"], [1, 0, 0.8, "#4f46e5"], [0.6, 0.6, 0.45, "#f472b6"]] },
+  { id: "wp:graphite", label: "Graphite", base: "#18181b", blobs: [[0.2, 0.1, 0.8, "#52525b"], [0.9, 0.9, 0.7, "#3f3f46"], [0.8, 0.2, 0.4, "#71717a"]] },
+]
+
+export const SOLID_BACKGROUNDS = [
+  { value: "#ffffff", label: "White" },
+  { value: "#f5f3f1", label: "Stone" },
+  { value: "#d6d3d1", label: "Pebble" },
+  { value: "#0c0a09", label: "Ink" },
+]
+
+export function wallpaperById(id: string): Wallpaper | undefined {
+  return WALLPAPERS.find((w) => w.id === id)
+}
+
+/** CSS for a background value (wallpaper id or colour), for swatches. */
+export function backgroundCss(value: string): string {
+  const wp = wallpaperById(value)
+  if (!wp) return value
+  const layers = wp.blobs.map(
+    ([x, y, r, color]) => `radial-gradient(circle at ${x * 100}% ${y * 100}%, ${color} 0%, ${color}00 ${r * 100}%)`
+  )
+  return [...layers, wp.base].join(", ")
+}
+
+/** What the Mockup tool applies when first opened: a styled shot, ready to share. */
 export const DEFAULT_MOCKUP: MockupState = {
   enabled: false,
   device: "none",
-  radius: 0,
-  shadow: "none",
-  background: "#f5f5f5",
-  padding: space(6),
+  radius: space(2),
+  shadow: "medium",
+  background: "wp:lilac",
+  padding: space(8),
   borderWidth: 2,
 }
-
-export const RADIUS_OPTIONS = [
-  { value: 0, label: "None" },
-  { value: 8, label: "Small" },
-  { value: 16, label: "Medium" },
-  { value: 24, label: "iOS" },
-]
 
 export const SHADOW_OPTIONS = [
   { value: "none", label: "None" },
   { value: "soft", label: "Soft" },
-  { value: "medium", label: "Med" },
-  { value: "hard", label: "Hard" },
+  { value: "medium", label: "Medium" },
+  { value: "hard", label: "Strong" },
 ] as const
-
-/** S / M / L — all on the 8pt grid. */
-export const PADDING_OPTIONS = [
-  { value: space(3), label: "S" },
-  { value: space(6), label: "M" },
-  { value: space(10), label: "L" },
-]
-
-export const BACKGROUND_OPTIONS = [
-  { value: "#ffffff", label: "White", css: "#ffffff" },
-  { value: "#f5f5f5", label: "Light", css: "#f5f5f5" },
-  { value: "#e0e0e0", label: "Gray", css: "#e0e0e0" },
-  { value: "#1a1a1a", label: "Dark", css: "#1a1a1a" },
-  {
-    value: "gradient-blue",
-    label: "Blue gradient",
-    css: "linear-gradient(135deg, #667eea, #764ba2)",
-  },
-  {
-    value: "gradient-pink",
-    label: "Pink gradient",
-    css: "linear-gradient(135deg, #f093fb, #f5576c)",
-  },
-]

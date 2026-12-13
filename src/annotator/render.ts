@@ -12,6 +12,7 @@ import {
   MOCKUP_BAR_H,
   PIN_R,
   PIN_RING_R,
+  wallpaperById,
 } from "./constants"
 import type {
   Annotation,
@@ -84,10 +85,11 @@ export function clampBorderWidth(raw: number): number {
   return Math.max(0, Math.min(BORDER_WIDTH_MAX, Number.isFinite(raw) ? raw : 2))
 }
 
-export function computeMockupLayout(m: MockupState, shotW: number, shotH: number) {
-  const bw = m.device === "border" ? clampBorderWidth(m.borderWidth) : 0
-  const pad = m.padding + bw
-  const bar = m.device === "browser" ? MOCKUP_BAR_H : 0
+/** Mockup values are in UI px; `s` (canvas px per UI px) keeps them proportional on Retina captures. */
+export function computeMockupLayout(m: MockupState, shotW: number, shotH: number, s = 1) {
+  const bw = m.device === "border" ? clampBorderWidth(m.borderWidth) * s : 0
+  const pad = m.padding * s + bw
+  const bar = m.device === "browser" ? MOCKUP_BAR_H * s : 0
   return {
     totalW: shotW + pad * 2,
     totalH: shotH + pad * 2 + bar,
@@ -97,19 +99,29 @@ export function computeMockupLayout(m: MockupState, shotW: number, shotH: number
 }
 
 function fillBackground(c: CanvasRenderingContext2D, w: number, h: number, bg: string) {
-  if (bg === "gradient-blue" || bg === "gradient-pink") {
-    const g = c.createLinearGradient(0, 0, w, h)
-    const [a, b] = bg === "gradient-blue" ? ["#667eea", "#764ba2"] : ["#f093fb", "#f5576c"]
-    g.addColorStop(0, a)
-    g.addColorStop(1, b)
-    c.fillStyle = g
-  } else {
+  const wp = wallpaperById(bg)
+  if (!wp) {
     c.fillStyle = bg
+    c.fillRect(0, 0, w, h)
+    return
   }
+  c.fillStyle = wp.base
   c.fillRect(0, 0, w, h)
+  // Same geometry as CSS radial-gradient(circle at x y, color 0%, transparent r%),
+  // where % is of the distance from the centre to the farthest corner.
+  for (const [fx, fy, fr, color] of wp.blobs) {
+    const x = fx * w
+    const y = fy * h
+    const far = Math.max(Math.hypot(x, y), Math.hypot(w - x, y), Math.hypot(x, h - y), Math.hypot(w - x, h - y))
+    const g = c.createRadialGradient(x, y, 0, x, y, Math.max(1, far * fr))
+    g.addColorStop(0, color)
+    g.addColorStop(1, hexWithAlpha(color, 0))
+    c.fillStyle = g
+    c.fillRect(0, 0, w, h)
+  }
 }
 
-function applyShadow(c: CanvasRenderingContext2D, type: Shadow) {
+function applyShadow(c: CanvasRenderingContext2D, type: Shadow, s = 1) {
   clearShadow(c)
   const presets: Record<Shadow, [string, number, number] | null> = {
     none: null,
@@ -120,8 +132,8 @@ function applyShadow(c: CanvasRenderingContext2D, type: Shadow) {
   const p = presets[type]
   if (!p) return
   c.shadowColor = p[0]
-  c.shadowBlur = p[1]
-  c.shadowOffsetY = p[2]
+  c.shadowBlur = p[1] * s
+  c.shadowOffsetY = p[2] * s
 }
 
 function drawBrowserFrame(
@@ -130,10 +142,11 @@ function drawBrowserFrame(
   y: number,
   w: number,
   shotH: number,
-  r: number
+  r: number,
+  s = 1
 ) {
-  const bar = MOCKUP_BAR_H
-  const corner = r > 0 ? r : space(1)
+  const bar = MOCKUP_BAR_H * s
+  const corner = r > 0 ? r : space(1) * s
 
   c.fillStyle = "#ffffff"
   roundRectPath(c, x, y, w, shotH + bar, corner)
@@ -145,29 +158,29 @@ function drawBrowserFrame(
   c.fill()
 
   c.strokeStyle = "rgba(0,0,0,0.06)"
-  c.lineWidth = 1
+  c.lineWidth = s
   c.beginPath()
   c.moveTo(x, y + bar)
   c.lineTo(x + w, y + bar)
   c.stroke()
 
-  // Traffic lights: 12px dots, 8px apart, inset 16px.
-  const dot = 12
+  // Traffic lights: 12px dots, 8px apart, inset 16px (UI px).
+  const dot = 12 * s
   ;["#ff5f57", "#febc2e", "#28c840"].forEach((color, i) => {
     c.fillStyle = color
     c.beginPath()
-    c.arc(x + space(2) + dot / 2 + i * (dot + space(1)), y + bar / 2, dot / 2, 0, Math.PI * 2)
+    c.arc(x + space(2) * s + dot / 2 + i * (dot + space(1) * s), y + bar / 2, dot / 2, 0, Math.PI * 2)
     c.fill()
   })
 
-  const pillW = space(26)
-  const pillH = space(3)
+  const pillW = Math.min(space(26) * s, w * 0.5)
+  const pillH = space(3) * s
   c.fillStyle = "#e4e4e4"
   roundRectPath(c, x + w / 2 - pillW / 2, y + bar / 2 - pillH / 2, pillW, pillH, pillH / 2)
   c.fill()
 
   c.fillStyle = "#999999"
-  c.font = `12px ${FONT_SANS}`
+  c.font = `${12 * s}px ${FONT_SANS}`
   c.textAlign = "center"
   c.textBaseline = "middle"
   c.fillText("snappd.app", x + w / 2, y + bar / 2)
@@ -182,9 +195,10 @@ function drawBorderFrame(
   w: number,
   h: number,
   r: number,
-  borderWidth: number
+  borderWidth: number,
+  s = 1
 ) {
-  const bw = clampBorderWidth(borderWidth)
+  const bw = clampBorderWidth(borderWidth) * s
   c.fillStyle = "#ffffff"
   roundRectPath(c, x - bw, y - bw, w + bw * 2, h + bw * 2, r > 0 ? r + bw : 0)
   c.fill()
@@ -204,32 +218,34 @@ export function composeBase(shot: HTMLImageElement, m: MockupState): BaseLayer {
   if (!m.enabled) {
     return { source: shot, width: shotW, height: shotH, originX: 0, originY: 0 }
   }
-  const { totalW, totalH, originX, originY } = computeMockupLayout(m, shotW, shotH)
+  const s = uiScaleFor(shotW)
+  const radius = m.radius * s
+  const { totalW, totalH, originX, originY } = computeMockupLayout(m, shotW, shotH, s)
   const out = document.createElement("canvas")
   out.width = totalW
   out.height = totalH
   const c = out.getContext("2d")!
   fillBackground(c, totalW, totalH, m.background)
 
-  applyShadow(c, m.shadow)
+  applyShadow(c, m.shadow, s)
   if (m.device === "browser") {
-    drawBrowserFrame(c, originX, originY - MOCKUP_BAR_H, shotW, shotH, m.radius)
+    drawBrowserFrame(c, originX, originY - MOCKUP_BAR_H * s, shotW, shotH, radius, s)
   } else if (m.device === "border") {
-    drawBorderFrame(c, originX, originY, shotW, shotH, m.radius, m.borderWidth)
+    drawBorderFrame(c, originX, originY, shotW, shotH, radius, m.borderWidth, s)
   } else if (m.shadow !== "none") {
     // Shadow-casting backing rect for the bare screenshot.
     c.fillStyle = "#ffffff"
-    roundRectPath(c, originX, originY, shotW, shotH, m.radius)
+    roundRectPath(c, originX, originY, shotW, shotH, radius)
     c.fill()
   }
   clearShadow(c)
 
   c.save()
   if (m.device === "browser") {
-    const r = m.radius > 0 ? m.radius : space(1)
+    const r = radius > 0 ? radius : space(1) * s
     roundRectPath(c, originX, originY, shotW, shotH, [0, 0, r, r])
   } else {
-    roundRectPath(c, originX, originY, shotW, shotH, m.radius)
+    roundRectPath(c, originX, originY, shotW, shotH, radius)
   }
   c.clip()
   c.drawImage(shot, originX, originY)
@@ -252,24 +268,25 @@ function drawAnnotationRect(c: CanvasRenderingContext2D, rect: Rect, color: stri
   c.restore()
 }
 
-function drawPin(c: CanvasRenderingContext2D, x: number, y: number, label: string, color: string) {
+/** `s` is canvas px per UI px, so pins keep the same size relative to the screenshot. */
+function drawPin(c: CanvasRenderingContext2D, x: number, y: number, label: string, color: string, s = 1) {
   c.save()
-  c.shadowBlur = 12
+  c.shadowBlur = 12 * s
   c.shadowColor = "rgba(0,0,0,0.35)"
   c.beginPath()
-  c.arc(x, y, PIN_RING_R, 0, Math.PI * 2)
+  c.arc(x, y, PIN_RING_R * s, 0, Math.PI * 2)
   c.fillStyle = "#ffffff"
   c.fill()
   clearShadow(c)
   c.beginPath()
-  c.arc(x, y, PIN_R, 0, Math.PI * 2)
+  c.arc(x, y, PIN_R * s, 0, Math.PI * 2)
   c.fillStyle = color
   c.fill()
-  c.font = `700 12px ${FONT_SANS}`
+  c.font = `700 ${12 * s}px ${FONT_SANS}`
   c.textAlign = "center"
   c.textBaseline = "middle"
   c.fillStyle = "#ffffff"
-  c.fillText(label, x, y + 0.5)
+  c.fillText(label, x, y + 0.5 * s)
   c.restore()
 }
 
@@ -325,11 +342,13 @@ interface SceneOptions {
     /** Outline every blur region (only while the Blur tool is active). */
     showBlurOutlines: boolean
   }
+  /** Canvas px per UI px for pins (see `uiScaleFor`). */
+  uiScale?: number
 }
 
 /** Base + highlight rects + blur + (editor chrome) + pins. */
 export function drawScene(canvas: HTMLCanvasElement, opts: SceneOptions) {
-  const { base, doc, chrome } = opts
+  const { base, doc, chrome, uiScale = 1 } = opts
   const c = canvas.getContext("2d")!
   const ox = base.originX
   const oy = base.originY
@@ -354,8 +373,17 @@ export function drawScene(canvas: HTMLCanvasElement, opts: SceneOptions) {
   }
 
   for (const a of doc.annotations) {
-    drawPin(c, a.pinX + ox, a.pinY + oy, String(a.id), categoryColor(a.category))
+    drawPin(c, a.pinX + ox, a.pinY + oy, String(a.id), categoryColor(a.category), uiScale)
   }
+}
+
+/**
+ * Canvas px per UI px for annotation chrome (pins, cards). Tied to the screenshot,
+ * not the zoom, so exports look the same at any zoom or window size. A 2560px-wide
+ * Retina capture of a 1280px page gets 2, so notes read at their natural size.
+ */
+export function uiScaleFor(shotWidth: number): number {
+  return Math.max(1, shotWidth / 1280)
 }
 
 /* ——— Export ——— */
@@ -382,13 +410,18 @@ export function connectorEnd(
 }
 
 /** Where a connector leaves the pin: on its white ring, facing the card. */
-export function connectorStart(pinX: number, pinY: number, end: { x: number; y: number }) {
+export function connectorStart(pinX: number, pinY: number, end: { x: number; y: number }, s = 1) {
+  const ring = PIN_RING_R * s
   const d = Math.hypot(end.x - pinX, end.y - pinY)
-  if (d <= PIN_RING_R) return { x: pinX, y: pinY }
-  return { x: pinX + ((end.x - pinX) / d) * PIN_RING_R, y: pinY + ((end.y - pinY) / d) * PIN_RING_R }
+  if (d <= ring) return { x: pinX, y: pinY }
+  return { x: pinX + ((end.x - pinX) / d) * ring, y: pinY + ((end.y - pinY) / d) * ring }
 }
 
+/** Canvas text measures a hair wider than the DOM; allow 2% so a line that fits on screen fits in the export. */
+const WRAP_TOLERANCE = 1.02
+
 function wrapLines(c: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  maxWidth *= WRAP_TOLERANCE
   const lines: string[] = []
   for (const paragraph of text.split("\n")) {
     let line = ""
@@ -471,7 +504,7 @@ function drawConnector(c: CanvasRenderingContext2D, x1: number, y1: number, x2: 
 
 /**
  * Flattened PNG: scene + connectors + simplified cards.
- * `cardRects` are in canvas px; `scale` is canvas px per CSS px (so cards match on-screen size).
+ * `cardRects` are in canvas px; `scale` is canvas px per UI px (see `uiScaleFor`).
  */
 export function buildExportCanvas(
   base: BaseLayer,
@@ -484,7 +517,7 @@ export function buildExportCanvas(
   out.width = base.width
   out.height = base.height
   const annotations = doc.annotations.filter((a) => a.saved && a.text.trim())
-  drawScene(out, { base, doc: { ...doc, annotations } })
+  drawScene(out, { base, doc: { ...doc, annotations }, uiScale: scale })
   const c = out.getContext("2d")!
   for (const a of annotations) {
     const r0 = cardRects[a.id]
@@ -494,13 +527,13 @@ export function buildExportCanvas(
     const pinX = a.pinX + base.originX
     const pinY = a.pinY + base.originY
     const end = connectorEnd(p.side, pinX, pinY, r)
-    const start = connectorStart(pinX, pinY, end)
+    const start = connectorStart(pinX, pinY, end, scale)
     drawConnector(c, start.x, start.y, end.x, end.y, categoryColor(a.category), scale)
     drawCard(c, a, r, scale)
   }
   // Pins on top of connectors.
   for (const a of annotations) {
-    drawPin(c, a.pinX + base.originX, a.pinY + base.originY, String(a.id), categoryColor(a.category))
+    drawPin(c, a.pinX + base.originX, a.pinY + base.originY, String(a.id), categoryColor(a.category), scale)
   }
   return out
 }

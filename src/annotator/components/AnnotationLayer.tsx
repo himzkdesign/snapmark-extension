@@ -10,6 +10,7 @@ export function AnnotationLayer() {
   const base = useEditor((s) => s.base)
   const vs = useEditor((s) => s.viewScale)
   const editingId = useEditor((s) => s.editingId)
+  const u = useEditor((s) => s.uiScale)
   // Re-render when card sizes change so connectors track them.
   useEditor((s) => s.cardSizes)
 
@@ -25,7 +26,7 @@ export function AnnotationLayer() {
           const pinX = a.pinX + base.originX
           const pinY = a.pinY + base.originY
           const end = connectorEnd(p.side, pinX, pinY, r)
-          const start = connectorStart(pinX, pinY, end)
+          const start = connectorStart(pinX, pinY, end, u)
           return (
             <line
               key={a.id}
@@ -50,6 +51,7 @@ export function AnnotationLayer() {
             originX={base.originX}
             originY={base.originY}
             viewScale={vs}
+            uiScale={u}
             editing={editingId === a.id}
           />
         ))}
