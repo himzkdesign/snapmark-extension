@@ -172,6 +172,8 @@ class Editor {
   private tabId: number | null = null
   /** Room around the canvas for cards that don't fit inside it. */
   private margin: Margin = NO_MARGIN
+  /** True while an area, pin or card is dragged: the margin waits for the drop. */
+  private holdMargin = false
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn)
@@ -652,8 +654,22 @@ class Editor {
     this.setMargin(marginFor(occupied, bounds, gap, space(1) * u))
   }
 
+  /**
+   * Holds the margin still during a drag. Resizing the canvas mid-drag would shift
+   * (or, at Fit, rescale) everything under the pointer; it updates once on drop.
+   */
+  beginDrag() {
+    this.holdMargin = true
+  }
+
+  endDrag() {
+    if (!this.holdMargin) return
+    this.holdMargin = false
+    this.relayoutAll()
+  }
+
   private setMargin(margin: Margin) {
-    if (sameMargin(margin, this.margin)) return
+    if (this.holdMargin || sameMargin(margin, this.margin)) return
     this.margin = margin
     if (this.shot) this.update({ base: composeBase(this.shot, this.state.doc.mockup, margin) })
   }

@@ -261,23 +261,28 @@ export function CanvasStage() {
       const editArea = (id: number, rect: Rect, mode: HandleMode) => {
         interaction.current = { kind: "area-edit", id, mode, sx: p.x, sy: p.y, start: rect, changed: false }
       }
+      const dragPin = (id: number) => {
+        interaction.current = { kind: "pin-drag", id, moved: false }
+      }
       if (editing) {
         // While a note is open, only it can be changed: its pin, area and handles.
         const mode = editing.rect ? areaHitMode(p.x, p.y, editing.rect, u) : null
         if (editing.rect && mode) editArea(editing.id, editing.rect, mode)
         else if (hit?.id === editing.id && editing.rect) editArea(editing.id, editing.rect, "move")
-        else if (hit?.id === editing.id) interaction.current = { kind: "pin-drag", id: editing.id, moved: false }
+        else if (hit?.id === editing.id) dragPin(editing.id)
         else return
       } else if (hit) {
         editor.startEditing(hit.id)
         if (hit.rect) editArea(hit.id, hit.rect, "move")
-        else interaction.current = { kind: "pin-drag", id: hit.id, moved: false }
+        else dragPin(hit.id)
       } else {
         const area = ev.altKey ? null : editor.areaAt(p.x, p.y)
         if (area) interaction.current = { kind: "area-press", id: area.id, sx: p.x, sy: p.y }
         else if (editor.onShot(p.x, p.y)) interaction.current = { kind: "annotate-place", sx: p.x, sy: p.y, dragging: false }
         else return
       }
+      const k = interaction.current.kind
+      if (k === "area-edit" || k === "pin-drag") editor.beginDrag()
       ev.currentTarget.setPointerCapture(ev.pointerId)
     } else if (s.tool === "blur") {
       ev.currentTarget.setPointerCapture(ev.pointerId)
@@ -392,10 +397,12 @@ export function CanvasStage() {
       }
       case "area-edit":
         editor.endAreaEdit(act.id, act.changed)
+        editor.endDrag()
         refocusNote(act.id)
         break
       case "pin-drag":
         editor.endPinDrag(act.id, act.moved)
+        editor.endDrag()
         refocusNote(act.id)
         break
       case "blur-draw": {

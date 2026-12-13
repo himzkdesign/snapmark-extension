@@ -86,6 +86,7 @@ export function AnnotationCard({ annotation: a, placement, originX, originY, vie
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < DRAG_THRESHOLD) return
       d.dragging = true
       setDragging(true)
+      editor.beginDrag()
     }
     const layer = ref.current?.offsetParent
     if (!layer) return
@@ -104,6 +105,7 @@ export function AnnotationCard({ annotation: a, placement, originX, originY, vie
     setDragging(false)
     justDragged.current = true
     editor.commit()
+    editor.endDrag()
   }
 
   return (
