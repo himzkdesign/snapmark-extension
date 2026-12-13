@@ -60,7 +60,7 @@ Not allowed: `0.5`, `1.5`, `2.5`, `3`, `3.5`, `5`, `7` and other odd steps.
 
 **Control sizes:** 24 (`xs`), 32 (`sm`), 40 (`default`), 48 (`lg`). Icons are 16px, or 20px in the sidebar rail. Other sizes stay on the 4pt grid.
 
-**App chrome:** top bar 56px. Below it, the workspace (`bg-dots`: warm canvas with a 16px dot grid) holds floating cards with 16px gaps: the tool rail (88px, a highlight slides to the active tool), the canvas stage, and the inspector (288px, 56px header, 16px padding). The inspector is hidden, and the rail disabled, until an image is open. A floating zoom bar (− % + Fit) sits at the bottom of the stage.
+**App chrome:** top bar 56px. Below it, the workspace (`bg-dots`: warm canvas with a 16px dot grid) holds floating cards with 16px gaps: the tool rail (88px; each tool is a 40px icon tile with its label below, hover tints the tile, and a solid-ink highlight slides to the selected tile, whose label turns dark and bold), the canvas stage, and the inspector (288px, 56px header, 16px padding). The inspector is hidden, and the rail disabled, until an image is open. A floating zoom bar (− % + Fit) sits at the bottom of the stage.
 
 **Inspector controls:** collapsible `PanelSection`s; `ScrubField` (a slider shaped like an input: label left, value right, the fill shows the value; drag, click or use the arrow keys) for numbers; `PresetTile` (a small visual preview with a caption) for frames and shadows; `Swatch` for wallpapers and colors. These live in `src/annotator/components/controls.tsx`.
 

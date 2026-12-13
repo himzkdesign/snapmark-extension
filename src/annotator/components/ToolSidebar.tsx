@@ -15,10 +15,15 @@ export const TOOLS: { id: Tool; label: string; icon: LucideIcon; panel: React.FC
   { id: "mockup", label: "Mockup", icon: MonitorSmartphone, panel: MockupPanel },
 ]
 
-const ITEM = 56 // px, h-14
+const ITEM = 64 // px, h-16: 40px icon tile + 4px gap + 16px label, centred
 const GAP = 8 // px, gap-2
+const TILE_TOP = (ITEM - 60) / 2 // where the icon tile starts inside an item
 
-/** Floating tool rail. A highlight slides to the active tool; options live in the inspector. */
+/**
+ * Floating tool rail, Canva-style: each tool is an icon tile with its label below.
+ * Hover tints the tile; the selected tool's tile is solid ink (a highlight that
+ * slides between tools) and its label turns dark and bold.
+ */
 export function ToolSidebar() {
   const current = useEditor((s) => s.tool)
   const ready = useEditor((s) => s.status === "ready")
@@ -32,8 +37,8 @@ export function ToolSidebar() {
       {ready && (
         <span
           aria-hidden
-          className="absolute inset-x-2 top-2 h-14 rounded-xl bg-selected shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.2,0.9,0.3,1.2)]"
-          style={{ transform: `translateY(${index * (ITEM + GAP)}px)` }}
+          className="absolute top-2 left-1/2 size-10 rounded-xl bg-selected shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.2,0.9,0.3,1.2)]"
+          style={{ transform: `translate(-50%, ${index * (ITEM + GAP) + TILE_TOP}px)` }}
         />
       )}
       {TOOLS.map((t) => {
@@ -47,13 +52,24 @@ export function ToolSidebar() {
                 disabled={!ready}
                 aria-keyshortcuts={TOOL_SHORTCUTS[t.id].toLowerCase()}
                 onClick={() => editor.setTool(t.id)}
-                className={cn(
-                  "relative flex h-14 w-full flex-col items-center justify-center gap-1 rounded-xl text-xs font-medium text-muted-foreground transition-colors duration-200 outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40",
-                  active && "text-selected-foreground hover:bg-transparent hover:text-selected-foreground"
-                )}
+                className="group/tool relative flex h-16 w-full flex-col items-center justify-center gap-1 outline-none disabled:pointer-events-none disabled:opacity-40"
               >
-                <t.icon className={cn("size-5 transition-transform duration-200", active && "scale-110")} />
-                {t.label}
+                <span
+                  className={cn(
+                    "flex size-10 items-center justify-center rounded-xl text-muted-foreground transition-[color,background-color,scale] duration-200 group-hover/tool:bg-muted group-hover/tool:text-foreground group-focus-visible/tool:ring-3 group-focus-visible/tool:ring-ring/50 group-active/tool:scale-95",
+                    active && "text-selected-foreground group-hover/tool:bg-transparent group-hover/tool:text-selected-foreground"
+                  )}
+                >
+                  <t.icon className="size-5" />
+                </span>
+                <span
+                  className={cn(
+                    "text-xs leading-4 text-muted-foreground transition-colors duration-200 group-hover/tool:text-foreground",
+                    active && "font-semibold text-foreground"
+                  )}
+                >
+                  {t.label}
+                </span>
               </button>
             </TooltipTrigger>
             <TooltipContent side="right">
@@ -70,7 +86,7 @@ export function ToolSidebar() {
 /** Floating inspector card: the active tool's name, shortcut, hint and options. */
 export function Inspector() {
   const current = useEditor((s) => s.tool)
-  const tool = TOOLS.find((t) => t.id === current) ?? TOOLS[1]
+  const tool = TOOLS.find((t) => t.id === current) ?? TOOLS[0]
   const Panel = tool.panel
 
   return (
