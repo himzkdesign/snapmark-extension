@@ -6,7 +6,16 @@ import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
-import { captureFullPage, captureVisible, isCapturableUrl } from "./capture"
+import {
+  BLOCKED_MESSAGE,
+  CaptureError,
+  captureFullPage,
+  captureVisible,
+  checkPage,
+  FILE_ACCESS_MESSAGE,
+  openExtensionSettings,
+  type PageState,
+} from "./capture"
 
 const LINKEDIN_URL =
   "https://www.linkedin.com/in/muhammad-zohaib-167606151/?locale=en_US"
@@ -14,14 +23,13 @@ const LINKEDIN_URL =
 type Busy = "visible" | "full" | null
 
 /** "unknown" until the active tab has been checked. */
-type PageState = "unknown" | "ok" | "blocked"
-
-function usePageState(): PageState {
-  const [state, setState] = useState<PageState>("unknown")
+function usePageState(): PageState | "unknown" {
+  const [state, setState] = useState<PageState | "unknown">("unknown")
   useEffect(() => {
     chrome.tabs
       .query({ active: true, currentWindow: true })
-      .then(([tab]) => setState(isCapturableUrl(tab?.url) ? "ok" : "blocked"))
+      .then(([tab]) => checkPage(tab?.url))
+      .then(setState)
       .catch(() => setState("ok"))
   }, [])
   return state
@@ -54,7 +62,8 @@ export function Popup() {
       else await captureFullPage(setStatus)
       setStatus(null)
     } catch (err) {
-      console.error("[Snappd] capture failed:", err)
+      // Pages Chrome refuses are expected: say so, but don't log an extension error.
+      if (!(err instanceof CaptureError)) console.error("[Snappd] capture failed:", err)
       setIsError(true)
       setStatus(
         err instanceof Error ? err.message : "Something went wrong. Try again."
@@ -64,7 +73,7 @@ export function Popup() {
     }
   }
 
-  const blocked = page === "blocked"
+  const blocked = page === "blocked" || page === "file-access"
   const disabled = busy !== null || page === "unknown" || blocked
 
   return (
@@ -87,10 +96,14 @@ export function Popup() {
           <span className="flex h-5 shrink-0 items-center">
             <CircleAlert className="size-4" />
           </span>
-          <p>
-            Chrome doesn't let extensions capture this page. Open a website and
-            try again.
-          </p>
+          <div className="flex flex-col items-start gap-2">
+            <p>{page === "file-access" ? FILE_ACCESS_MESSAGE : BLOCKED_MESSAGE}</p>
+            {page === "file-access" && (
+              <Button variant="outline" size="xs" onClick={openExtensionSettings}>
+                Open settings
+              </Button>
+            )}
+          </div>
         </div>
       )}
 
