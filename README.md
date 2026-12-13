@@ -12,6 +12,7 @@ npm run dev      # rebuilds dist/ on every change
 npm run build    # spacing check + typecheck + production build into dist/
 npm run lint     # ESLint
 npm run lint:spacing
+npm run zip      # build + package dist/ as snappd-<version>.zip for the Chrome Web Store
 ```
 
 Load it in Chrome:

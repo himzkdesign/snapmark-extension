@@ -25,3 +25,6 @@ dist-ssr
 
 # Original v1 code, kept locally for reference (already in git history)
 legacy/
+
+# Chrome Web Store packages (npm run zip)
+*.zip

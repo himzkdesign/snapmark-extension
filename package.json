@@ -8,6 +8,7 @@
     "build": "npm run lint:spacing && tsc -b && vite build",
     "lint": "eslint .",
     "lint:spacing": "node scripts/check-spacing.mjs",
+    "zip": "npm run build && node scripts/zip.mjs",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "tsc -b --noEmit"
   },
