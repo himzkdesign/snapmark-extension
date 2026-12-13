@@ -53,7 +53,8 @@ Annotations and blur regions are stored in **screenshot coordinates**, so changi
 | Key | Action |
 | --- | --- |
 | `⌥⇧S` | Open the Snappd popup (change it at `chrome://extensions/shortcuts`) |
-| `H` `A` `B` `D` `M` | Hand, Annotate, Blur, Measure, Mockup |
+| `A` `B` `D` `M` | Annotate, Blur, Measure, Mockup |
+| `Space` + drag | Move around the screenshot from any tool (a middle-button drag works too; so do scrolling and the trackpad) |
 | `Enter` / `Shift+Enter` | Save a note / start a new line |
 | `Esc` | Cancel the note, deselect the blur region, or reset the measurement |
 | `Delete` | Remove the selected blur region, or the open note (when its text field isn't focused) |

@@ -14,6 +14,7 @@ import {
   PIN_HIT_DIST,
 } from "../constants"
 import { editor, useEditor } from "../editor"
+import { isTypingTarget } from "../useShortcuts"
 import { areaHandles, blurHandlePoints, drawScene, normalizeRect, type HandleMode } from "../render"
 import type { Rect } from "../types"
 import { AnnotationLayer } from "./AnnotationLayer"
@@ -166,6 +167,42 @@ export function CanvasStage() {
 
   useEffect(() => () => cancelAnimationFrame(measureFrame.current), [])
 
+  // Hold Space (with the pointer over the stage) to drag the view from any tool.
+  const spaceHeld = useRef(false)
+  const overStage = useRef(false)
+  useEffect(() => {
+    // The next pointer move sets the tool's own cursor again.
+    const refreshCursor = () => {
+      const canvas = canvasRef.current
+      if (canvas && interaction.current.kind !== "pan") canvas.style.cursor = spaceHeld.current ? "grab" : ""
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.code !== "Space" || e.metaKey || e.ctrlKey || e.altKey) return
+      if (isTypingTarget(e.target) || (!overStage.current && !spaceHeld.current)) return
+      e.preventDefault()
+      if (spaceHeld.current) return
+      spaceHeld.current = true
+      refreshCursor()
+    }
+    function onKeyUp(e: KeyboardEvent) {
+      if (e.code !== "Space" || !spaceHeld.current) return
+      e.preventDefault()
+      spaceHeld.current = false
+      refreshCursor()
+    }
+    function onBlur() {
+      spaceHeld.current = false
+    }
+    window.addEventListener("keydown", onKeyDown)
+    window.addEventListener("keyup", onKeyUp)
+    window.addEventListener("blur", onBlur)
+    return () => {
+      window.removeEventListener("keydown", onKeyDown)
+      window.removeEventListener("keyup", onKeyUp)
+      window.removeEventListener("blur", onBlur)
+    }
+  }, [])
+
   // Available room for "fit", and pinch / ⌘-scroll zoom anchored at the cursor.
   useEffect(() => {
     const el = scrollRef.current
@@ -216,8 +253,10 @@ export function CanvasStage() {
     const s = editor.getState()
     const act = interaction.current
     let cursor = "default"
-    if (s.tool === "hand") {
-      cursor = act.kind === "pan" ? "grabbing" : "grab"
+    if (act.kind === "pan") {
+      cursor = "grabbing"
+    } else if (spaceHeld.current) {
+      cursor = "grab"
     } else if (s.tool === "annotate") {
       const u = s.uiScale
       const pin = editor.pinAt(x, y, PIN_HIT_DIST * u)
@@ -245,16 +284,22 @@ export function CanvasStage() {
   }
 
   function onPointerDown(ev: React.PointerEvent<HTMLCanvasElement>) {
-    if (ev.button !== 0) return
     const p = toDoc(ev)
     const s = editor.getState()
 
-    if (s.tool === "hand") {
+    // Space + drag, or a middle-button drag, moves the view in any tool.
+    if ((ev.button === 0 && spaceHeld.current) || ev.button === 1) {
       const el = scrollRef.current
       if (!el) return
+      ev.preventDefault()
       ev.currentTarget.setPointerCapture(ev.pointerId)
       interaction.current = { kind: "pan", cx: ev.clientX, cy: ev.clientY, left: el.scrollLeft, top: el.scrollTop }
-    } else if (s.tool === "annotate") {
+      updateCursor(p.x, p.y)
+      return
+    }
+    if (ev.button !== 0) return
+
+    if (s.tool === "annotate") {
       const u = s.uiScale
       const hit = editor.pinAt(p.x, p.y, PIN_HIT_DIST * u)
       const editing = s.doc.annotations.find((a) => a.id === s.editingId)
@@ -441,7 +486,12 @@ export function CanvasStage() {
 
   return (
     <div className="relative flex min-w-0 flex-1 flex-col">
-      <main ref={scrollRef} className="flex min-h-0 flex-1 overflow-auto p-8">
+      <main
+        ref={scrollRef}
+        className="flex min-h-0 flex-1 overflow-auto p-8"
+        onPointerEnter={() => (overStage.current = true)}
+        onPointerLeave={() => (overStage.current = false)}
+      >
         <div className="relative m-auto shrink-0 animate-in rounded-sm shadow-lg ring-1 ring-foreground/5 duration-300 fade-in-0 zoom-in-95">
           <canvas
             ref={canvasRef}
@@ -451,6 +501,10 @@ export function CanvasStage() {
             className="block h-auto touch-none select-none"
             style={{ width: Math.max(1, Math.round(base.width * scale)) }}
             onPointerDown={onPointerDown}
+            onMouseDown={(e) => {
+              // Middle button pans; stop Chrome's auto-scroll from taking over.
+              if (e.button === 1) e.preventDefault()
+            }}
             onPointerMove={onPointerMove}
             onPointerUp={(e) => finishInteraction(e, false)}
             onPointerCancel={(e) => finishInteraction(e, true)}

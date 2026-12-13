@@ -1,4 +1,4 @@
-import { Blend, CircleFadingPlus, Hand, MonitorSmartphone, Ruler, type LucideIcon } from "lucide-react"
+import { Blend, CircleFadingPlus, MonitorSmartphone, Ruler, type LucideIcon } from "lucide-react"
 
 import { Kbd } from "@/components/ui/kbd"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -6,10 +6,9 @@ import { cn } from "@/lib/utils"
 import { TOOL_SHORTCUTS } from "../constants"
 import { editor, useEditor } from "../editor"
 import type { Tool } from "../types"
-import { AnnotatePanel, BlurPanel, HandPanel, MeasurePanel, MockupPanel } from "./ToolPanels"
+import { AnnotatePanel, BlurPanel, MeasurePanel, MockupPanel } from "./ToolPanels"
 
 export const TOOLS: { id: Tool; label: string; icon: LucideIcon; panel: React.FC }[] = [
-  { id: "hand", label: "Hand", icon: Hand, panel: HandPanel },
   { id: "annotate", label: "Annotate", icon: CircleFadingPlus, panel: AnnotatePanel },
   { id: "blur", label: "Blur", icon: Blend, panel: BlurPanel },
   { id: "measure", label: "Measure", icon: Ruler, panel: MeasurePanel },

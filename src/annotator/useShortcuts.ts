@@ -4,10 +4,10 @@ import { editor } from "./editor"
 import { copyPng, downloadPng } from "./exportActions"
 import type { Tool } from "./types"
 
-const TOOL_KEYS: Record<string, Tool> = { h: "hand", a: "annotate", b: "blur", d: "measure", m: "mockup" }
+const TOOL_KEYS: Record<string, Tool> = { a: "annotate", b: "blur", d: "measure", m: "mockup" }
 
 /** True when the key press belongs to a text field or an open menu, not the canvas. */
-function isTypingTarget(target: EventTarget | null): boolean {
+export function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   if (target.isContentEditable) return true
   if (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return true

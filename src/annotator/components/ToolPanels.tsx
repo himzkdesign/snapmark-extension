@@ -41,10 +41,6 @@ function Section({ label, htmlFor, children }: { label: string; htmlFor?: string
 
 /* ——— Panels ——— */
 
-export function HandPanel() {
-  return <Hint>Drag to scroll around the screenshot without adding pins or regions.</Hint>
-}
-
 function focusNote(id: number) {
   editor.startEditing(id)
   document.querySelector(`[data-annotation-id="${id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" })
