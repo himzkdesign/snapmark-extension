@@ -28,3 +28,24 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   return false;
 });
+
+// Annotator tabs keep their screenshot in IndexedDB under "tab:<id>" so a reload
+// keeps it. Delete it as soon as the tab closes.
+chrome.tabs.onRemoved.addListener((tabId) => {
+  const request = indexedDB.open("SnapMarkDB", 1);
+  request.onupgradeneeded = () => {
+    const db = request.result;
+    if (!db.objectStoreNames.contains("screenshots")) db.createObjectStore("screenshots");
+  };
+  request.onsuccess = () => {
+    const db = request.result;
+    try {
+      const tx = db.transaction("screenshots", "readwrite");
+      tx.objectStore("screenshots").delete(`tab:${tabId}`);
+      tx.oncomplete = () => db.close();
+      tx.onerror = () => db.close();
+    } catch {
+      db.close();
+    }
+  };
+});

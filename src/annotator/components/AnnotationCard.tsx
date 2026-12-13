@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useRef, useState } from "react"
-import { ChevronDown, Trash2, X } from "lucide-react"
+import { ChevronDown, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Kbd } from "@/components/ui/kbd"
 import { Textarea } from "@/components/ui/textarea"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import { CATEGORY_OPTIONS, categoryColor, categoryLabel } from "../constants"
 import { editor } from "../editor"
@@ -64,18 +65,23 @@ export function AnnotationCard({ annotation: a, placement, originX, originY, vie
       <div className="flex items-center gap-2">
         <CategoryMenu annotation={a} />
         {editing && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="ml-auto text-muted-foreground"
-            aria-label="Delete annotation"
-            onClick={(e) => {
-              e.stopPropagation()
-              editor.deleteAnnotation(a.id)
-            }}
-          >
-            <X />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className="ml-auto text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                aria-label={a.saved ? "Delete note" : "Discard note"}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  editor.deleteAnnotation(a.id)
+                }}
+              >
+                <Trash2 />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top">{a.saved ? "Delete note" : "Discard note"}</TooltipContent>
+          </Tooltip>
         )}
       </div>
       {editing ? (
@@ -163,10 +169,21 @@ function CardEditor({ annotation: a }: { annotation: Annotation }) {
           }
         }}
       />
-      <div className="flex items-center gap-1 text-xs text-muted-foreground">
-        <Kbd>↵</Kbd> save
-        <span className="px-1">·</span>
-        <Kbd>Esc</Kbd> cancel
+      <div className="flex items-center justify-end gap-2">
+        <Button variant="ghost" size="xs" onClick={(e) => { e.stopPropagation(); editor.cancelEditing() }}>
+          Cancel
+        </Button>
+        <Button
+          size="xs"
+          disabled={!text.trim()}
+          onClick={(e) => {
+            e.stopPropagation()
+            editor.saveAnnotation(a.id, text)
+          }}
+        >
+          Save
+          <Kbd className="h-4 min-w-4 bg-primary-foreground/15 text-primary-foreground">↵</Kbd>
+        </Button>
       </div>
     </>
   )

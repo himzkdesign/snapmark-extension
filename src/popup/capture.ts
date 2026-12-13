@@ -24,6 +24,19 @@ export function isInjectableUrl(url: string | undefined): boolean {
   ].some((prefix) => u.startsWith(prefix))
 }
 
+/** Pages Chrome blocks from any capture, including the Web Store. */
+export function isCapturableUrl(url: string | undefined): boolean {
+  if (!isInjectableUrl(url)) return false
+  try {
+    const { hostname, pathname } = new URL(url!)
+    if (hostname === "chromewebstore.google.com") return false
+    if (hostname === "chrome.google.com" && pathname.startsWith("/webstore")) return false
+  } catch {
+    return false
+  }
+  return true
+}
+
 async function getActiveTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
   if (!tab?.id) throw new Error("No active tab")
@@ -44,7 +57,7 @@ function sendMessageWithTimeout<T>(
       })
     }),
     new Promise<T>((_, reject) =>
-      setTimeout(() => reject(new Error("Capture timed out")), timeoutMs)
+      setTimeout(() => reject(new Error("The page took too long to capture. Try again, or capture the visible area.")), timeoutMs)
     ),
   ])
 }
@@ -60,7 +73,8 @@ async function handOff(dataUrl: string, type: CaptureType) {
 }
 
 export async function captureVisible(): Promise<void> {
-  await getActiveTab()
+  const tab = await getActiveTab()
+  if (!isCapturableUrl(tab.url)) throw new Error("Chrome doesn't let extensions capture this page.")
   const dataUrl = await chrome.tabs.captureVisibleTab({ format: "png" })
   await handOff(dataUrl, "visible")
 }
@@ -69,7 +83,7 @@ export async function captureFullPage(
   onProgress: (status: string) => void
 ): Promise<void> {
   const tab = await getActiveTab()
-  if (!isInjectableUrl(tab.url)) throw new Error("Cannot capture this page type")
+  if (!isCapturableUrl(tab.url)) throw new Error("Chrome doesn't let extensions capture this page.")
 
   try {
     await chrome.scripting.executeScript({
@@ -78,10 +92,10 @@ export async function captureFullPage(
     })
   } catch (err) {
     console.error("[Snappd] executeScript failed:", err)
-    throw new Error("Cannot inject capture script on this page", { cause: err })
+    throw new Error("Couldn't start a full-page capture here. Try a visible-area capture instead.", { cause: err })
   }
 
-  onProgress("Capturing full page…")
+  onProgress("Scrolling the page to capture it…")
   await new Promise((r) => setTimeout(r, 200))
   await chrome.tabs.update(tab.id, { active: true })
 
@@ -93,7 +107,7 @@ export async function captureFullPage(
   if (!response?.ok || !response.dataUrl) {
     throw new Error(
       response?.error ??
-        (response ? "No data received from page" : "No response from tab")
+        "The page didn't respond. Reload it and try again."
     )
   }
 

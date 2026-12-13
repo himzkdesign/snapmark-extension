@@ -21,7 +21,7 @@ export function categoryLabel(cat: Category): string {
 }
 
 export const TOOL_SHORTCUTS: Record<Tool, string> = {
-  select: "V",
+  hand: "H",
   annotate: "A",
   blur: "B",
   measure: "D",

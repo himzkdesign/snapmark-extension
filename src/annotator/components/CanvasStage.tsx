@@ -12,6 +12,7 @@ type HandleMode = "move" | "nw" | "ne" | "sw" | "se" | "n" | "s" | "w" | "e"
 
 type Interaction =
   | { kind: "none" }
+  | { kind: "pan"; cx: number; cy: number; left: number; top: number }
   | { kind: "annotate-place"; sx: number; sy: number; dragging: boolean }
   | { kind: "pin-drag"; id: number; moved: boolean }
   | { kind: "blur-draw"; sx: number; sy: number }
@@ -62,8 +63,10 @@ export function CanvasStage() {
   const draft = useEditor((s) => s.draft)
   const hoveredBlurId = useEditor((s) => s.hoveredBlurId)
   const selectedBlurId = useEditor((s) => s.selectedBlurId)
+  const tool = useEditor((s) => s.tool)
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const scrollRef = useRef<HTMLElement>(null)
   const interaction = useRef<Interaction>({ kind: "none" })
   const measureFrame = useRef(0)
 
@@ -76,11 +79,11 @@ export function CanvasStage() {
     drawScene(canvas, {
       base,
       doc,
-      chrome: { draft, activeBlurIds: [hoveredBlurId, selectedBlurId] },
+      chrome: { draft, activeBlurIds: [hoveredBlurId, selectedBlurId], showBlurOutlines: tool === "blur" },
     })
     const w = canvas.getBoundingClientRect().width
     if (w) editor.setViewScale(w / canvas.width)
-  }, [base, doc, draft, hoveredBlurId, selectedBlurId])
+  }, [base, doc, draft, hoveredBlurId, selectedBlurId, tool])
 
   // Track on-screen scale (window resizes, sidebar changes…).
   useEffect(() => {
@@ -113,7 +116,9 @@ export function CanvasStage() {
     const s = editor.getState()
     const act = interaction.current
     let cursor = "default"
-    if (s.tool === "annotate") {
+    if (s.tool === "hand") {
+      cursor = act.kind === "pan" ? "grabbing" : "grab"
+    } else if (s.tool === "annotate") {
       const pin = editor.pinAt(x, y, PIN_HIT_DIST)
       if (act.kind === "pin-drag") cursor = "grabbing"
       else if (pin && (s.editingId == null || pin.id === s.editingId)) cursor = "grab"
@@ -136,7 +141,12 @@ export function CanvasStage() {
     const p = toDoc(ev)
     const s = editor.getState()
 
-    if (s.tool === "annotate") {
+    if (s.tool === "hand") {
+      const el = scrollRef.current
+      if (!el) return
+      ev.currentTarget.setPointerCapture(ev.pointerId)
+      interaction.current = { kind: "pan", cx: ev.clientX, cy: ev.clientY, left: el.scrollLeft, top: el.scrollTop }
+    } else if (s.tool === "annotate") {
       const hit = editor.pinAt(p.x, p.y, PIN_HIT_DIST)
       if (s.editingId != null && hit?.id !== s.editingId) return
       ev.currentTarget.setPointerCapture(ev.pointerId)
@@ -174,6 +184,14 @@ export function CanvasStage() {
     const s = editor.getState()
 
     switch (act.kind) {
+      case "pan": {
+        const el = scrollRef.current
+        if (el) {
+          el.scrollLeft = act.left - (ev.clientX - act.cx)
+          el.scrollTop = act.top - (ev.clientY - act.cy)
+        }
+        break
+      }
       case "annotate-place": {
         if (!act.dragging && Math.hypot(p.x - act.sx, p.y - act.sy) > DRAG_THRESHOLD) act.dragging = true
         if (act.dragging) editor.setDraft({ kind: "annotate", rect: normalizeRect(act.sx, act.sy, p.x, p.y) })
@@ -261,7 +279,7 @@ export function CanvasStage() {
   if (!base) return null
 
   return (
-    <main className="min-w-0 flex-1 overflow-auto bg-canvas p-10">
+    <main ref={scrollRef} className="min-w-0 flex-1 overflow-auto bg-canvas p-10">
       <div className="relative mx-auto w-fit max-w-full rounded-sm shadow-sm ring-1 ring-foreground/5">
         <canvas
           ref={canvasRef}
