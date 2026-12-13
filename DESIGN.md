@@ -38,7 +38,11 @@ Monochrome on shadcn's warm "stone" neutrals: near-black ink on a warm off-white
 
 The popup and the annotator both use the light theme. A `.dark` theme is defined but not used yet.
 
-On the canvas, selections (blur regions, drafts) use a two-tone dashed outline, white under ink, so they stay visible on light and dark screenshots.
+**Selected tiles** (wallpaper and colour swatches, frame and shadow presets) all use the same style: a 2px ink outline with a 2px gap (`SELECTED_OUTLINE` in `controls.tsx`). The tile keeps its own fill.
+
+On the canvas, selections (blur regions, drafts) use a two-tone dashed outline, white under ink, so they stay visible on light and dark screenshots. Annotation areas draw their outline just outside the area, so it never covers the content (solid when the area is under 16px). The open note's area gets white square handles with an ink border.
+
+When a card has no room inside the canvas, the canvas grows a margin on that side: white around a plain screenshot, or more of the mockup background when a mockup is on.
 
 Annotation category colors (UI green, Copy blue, Bug pink, Question orange) are content colors, defined in `src/annotator/constants.ts`.
 

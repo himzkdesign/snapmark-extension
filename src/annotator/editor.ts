@@ -13,7 +13,9 @@ import {
   type StoredScreenshot,
 } from "@/lib/screenshot-idb"
 import { defaultExportFilename } from "@/lib/filename"
+import { space } from "@/lib/spacing"
 import {
+  AREA_HIT_SLOP,
   BLUR_DEFAULT,
   BLUR_MAX,
   BLUR_MIN,
@@ -23,16 +25,28 @@ import {
   DEFAULT_MOCKUP,
   PIN_RING_R,
 } from "./constants"
-import { placeCard } from "./layout"
+import { marginFor, NO_MARGIN, pinBox, placeAll, sameMargin, type PlaceItem } from "./layout"
 import { PixelBuffer } from "./measure"
-import { buildExportCanvas, composeBase, FONT_MONO, FONT_SANS, uiScaleFor, type CardRect } from "./render"
+import {
+  buildExportCanvas,
+  composeBase,
+  computeMockupLayout,
+  FONT_MONO,
+  FONT_SANS,
+  hasContent,
+  pinOf,
+  uiScaleFor,
+  type CardRect,
+} from "./render"
 import type {
   Annotation,
   BaseLayer,
   CardPlacement,
+  CardSide,
   Category,
   DocState,
   Draft,
+  Margin,
   MeasureState,
   MockupState,
   Rect,
@@ -45,11 +59,13 @@ export interface EditorState {
   doc: DocState
   base: BaseLayer | null
   editingId: number | null
+  /** Annotation area under the pointer (Annotate tool). */
+  hoveredAreaId: number | null
   hoveredBlurId: number | null
   selectedBlurId: number | null
   measure: MeasureState
   draft: Draft | null
-  /** Card position relative to its pin (canvas px). */
+  /** Where each card and area pin sits (screenshot px). */
   placements: Record<number, CardPlacement>
   /** Rendered card size (CSS px), reported by each card. */
   cardSizes: Record<number, { w: number; h: number }>
@@ -132,6 +148,7 @@ class Editor {
     doc: initialDoc,
     base: null,
     editingId: null,
+    hoveredAreaId: null,
     hoveredBlurId: null,
     selectedBlurId: null,
     measure: EMPTY_MEASURE,
@@ -153,6 +170,8 @@ class Editor {
   private nextBlurId = 1
   private loadStarted = false
   private tabId: number | null = null
+  /** Room around the canvas for cards that don't fit inside it. */
+  private margin: Margin = NO_MARGIN
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn)
@@ -171,7 +190,7 @@ class Editor {
   private setDoc(doc: DocState, patch: Partial<EditorState> = {}) {
     const base =
       this.shot && doc.mockup !== this.state.doc.mockup
-        ? composeBase(this.shot, doc.mockup)
+        ? composeBase(this.shot, doc.mockup, this.margin)
         : this.state.base
     this.update({ ...patch, doc, base })
   }
@@ -227,9 +246,18 @@ class Editor {
     ]).catch(() => {})
     this.shot = img
     this.pixels = null
+    this.margin = NO_MARGIN
     this.history = [initialDoc]
     this.index = 0
-    this.update({ status: "ready", base: composeBase(img, initialDoc.mockup), doc: initialDoc, zoom: null, uiScale: uiScaleFor(img.naturalWidth) })
+    this.update({
+      status: "ready",
+      base: composeBase(img, initialDoc.mockup),
+      doc: initialDoc,
+      editingId: null,
+      placements: {},
+      zoom: null,
+      uiScale: uiScaleFor(img.naturalWidth),
+    })
     this.syncHistoryFlags()
   }
 
@@ -281,6 +309,7 @@ class Editor {
   private restore(doc: DocState) {
     this.setDoc(doc, {
       editingId: null,
+      hoveredAreaId: null,
       hoveredBlurId: null,
       selectedBlurId: null,
       draft: null,
@@ -303,15 +332,14 @@ class Editor {
     this.setDoc(doc, {
       tool,
       editingId: tool === "annotate" ? s.editingId : null,
+      hoveredAreaId: null,
       hoveredBlurId: null,
       selectedBlurId: tool === "blur" ? s.selectedBlurId : null,
       measure: EMPTY_MEASURE,
       draft: null,
     })
-    if (enableMockup) {
-      this.commit()
-      this.relayoutAll()
-    }
+    if (enableMockup) this.commit()
+    if (enableMockup || doc.annotations !== s.doc.annotations) this.relayoutAll()
   }
 
   setDraft(draft: Draft | null) {
@@ -320,12 +348,54 @@ class Editor {
 
   /* ——— Annotations ——— */
 
+  /** The screenshot's own rect (screenshot px): pins and areas stay inside it. */
+  private shotRect(): Rect {
+    return { x: 0, y: 0, w: this.shot?.naturalWidth ?? 0, h: this.shot?.naturalHeight ?? 0 }
+  }
+
+  /** Clamps an area into the screenshot, keeping at least `min` px a side. */
+  clampArea(r: Rect, min = 1): Rect {
+    const S = this.shotRect()
+    const w = Math.max(min, Math.min(r.w, S.w))
+    const h = Math.max(min, Math.min(r.h, S.h))
+    return {
+      x: Math.max(0, Math.min(S.w - w, r.x)),
+      y: Math.max(0, Math.min(S.h - h, r.y)),
+      w,
+      h,
+    }
+  }
+
+  clampPoint(x: number, y: number) {
+    const S = this.shotRect()
+    return { x: Math.max(0, Math.min(S.w, x)), y: Math.max(0, Math.min(S.h, y)) }
+  }
+
+  /** True when a point lies on the screenshot itself (not the mockup or the margin). */
+  onShot(x: number, y: number): boolean {
+    const S = this.shotRect()
+    return x >= 0 && y >= 0 && x <= S.w && y <= S.h
+  }
+
   addAnnotation(pinX: number, pinY: number, rect: Rect | null) {
     this.endEditing()
     const id = this.annotations.reduce((m, a) => Math.max(m, a.id), 0) + 1
-    const annotation: Annotation = { id, pinX, pinY, category: "UI", text: "", saved: false, rect }
+    const r = rect ? this.clampArea(rect) : null
+    const pin = r ? { x: r.x + r.w / 2, y: r.y + r.h / 2 } : this.clampPoint(pinX, pinY)
+    const annotation: Annotation = {
+      id,
+      pinX: pin.x,
+      pinY: pin.y,
+      category: "UI",
+      text: "",
+      saved: false,
+      rect: r,
+      side: null,
+      showSize: false,
+      color: null,
+    }
     this.setDoc({ ...this.state.doc, annotations: [...this.annotations, annotation] }, { editingId: id })
-    this.relayoutCard(id)
+    this.relayoutAll()
   }
 
   startEditing(id: number) {
@@ -348,23 +418,25 @@ class Editor {
         { ...this.state.doc, annotations: this.annotations.filter((x) => x.id !== id) },
         { editingId: null }
       )
+      this.relayoutAll()
     } else {
       this.update({ editingId: null })
     }
   }
 
+  /** Saves the note. With no text and no property there is nothing to keep, so it goes. */
   saveAnnotation(id: number, text: string) {
     const a = this.annotations.find((x) => x.id === id)
     if (!a) return
     const trimmed = text.trim()
-    if (!trimmed) {
+    if (!hasContent({ ...a, text: trimmed })) {
       this.deleteAnnotation(id)
       return
     }
     this.patchAnnotation(id, { text: trimmed, saved: true })
     this.update({ editingId: null })
     this.commit()
-    this.relayoutCard(id)
+    this.relayoutAll()
   }
 
   deleteAnnotation(id: number) {
@@ -372,9 +444,13 @@ class Editor {
     if (!a) return
     this.setDoc(
       { ...this.state.doc, annotations: this.annotations.filter((x) => x.id !== id) },
-      { editingId: this.state.editingId === id ? null : this.state.editingId }
+      {
+        editingId: this.state.editingId === id ? null : this.state.editingId,
+        hoveredAreaId: this.state.hoveredAreaId === id ? null : this.state.hoveredAreaId,
+      }
     )
     if (a.saved) this.commit()
+    this.relayoutAll()
   }
 
   setCategory(id: number, category: Category) {
@@ -384,9 +460,11 @@ class Editor {
     if (a.saved) this.commit()
   }
 
+  /** Moves a point annotation's pin (clamped to the screenshot). */
   movePin(id: number, x: number, y: number) {
-    this.patchAnnotation(id, { pinX: x, pinY: y })
-    this.relayoutCard(id)
+    const p = this.clampPoint(x, y)
+    this.patchAnnotation(id, { pinX: p.x, pinY: p.y })
+    this.relayoutAll()
   }
 
   endPinDrag(id: number, moved: boolean) {
@@ -394,12 +472,91 @@ class Editor {
     if (moved && a?.saved) this.commit()
   }
 
+  /** Moves or resizes an area (live; `endAreaEdit` records it). */
+  setArea(id: number, rect: Rect) {
+    const r = this.clampArea(rect)
+    this.patchAnnotation(id, { rect: r, pinX: r.x + r.w / 2, pinY: r.y + r.h / 2 })
+    this.relayoutAll()
+  }
+
+  endAreaEdit(id: number, changed: boolean) {
+    const a = this.annotations.find((x) => x.id === id)
+    if (changed && a?.saved) this.commit()
+  }
+
+  /** Arrow-key nudge for the selected annotation's area or pin. */
+  nudge(id: number, dx: number, dy: number) {
+    const a = this.annotations.find((x) => x.id === id)
+    if (!a) return
+    if (a.rect) this.setArea(id, { ...a.rect, x: a.rect.x + dx, y: a.rect.y + dy })
+    else this.movePin(id, a.pinX + dx, a.pinY + dy)
+    if (a.saved) this.commit()
+  }
+
+  /** Pins a card to one side of its anchor, or back to automatic with null. */
+  setCardSide(id: number, side: CardSide | null, commit = true) {
+    const a = this.annotations.find((x) => x.id === id)
+    if (!a) return
+    if (a.side !== side) {
+      this.patchAnnotation(id, { side })
+      this.relayoutAll()
+    }
+    if (commit && a.saved) this.commit()
+  }
+
+  /** Shows or hides the area's size in its card. */
+  toggleSize(id: number) {
+    const a = this.annotations.find((x) => x.id === id)
+    if (!a?.rect) return
+    this.patchAnnotation(id, { showSize: !a.showSize })
+    if (a.saved) this.commit()
+  }
+
+  /** Sets the colour shown in the card; null removes it. */
+  setColor(id: number, color: string | null) {
+    const a = this.annotations.find((x) => x.id === id)
+    if (!a || a.color === color) return
+    this.patchAnnotation(id, { color })
+    if (a.saved) this.commit()
+  }
+
+  /** A starting colour for a note: the area's most common colour, or the pixel under the pin. */
+  sampleColor(id: number): string | null {
+    const a = this.annotations.find((x) => x.id === id)
+    if (!a || !this.shot) return null
+    this.pixels ??= new PixelBuffer(this.shot)
+    return a.rect ? this.pixels.dominantColor(a.rect) : this.pixels.colorAt(a.pinX, a.pinY)
+  }
+
+  /** Pin centre (screenshot px). */
+  pinOf(a: Annotation) {
+    return pinOf(a, this.state.placements[a.id], PIN_RING_R * this.state.uiScale)
+  }
+
   pinAt(x: number, y: number, hitDist: number): Annotation | null {
     const list = this.annotations
     for (let i = list.length - 1; i >= 0; i--) {
-      if (Math.hypot(x - list[i].pinX, y - list[i].pinY) <= hitDist) return list[i]
+      const p = this.pinOf(list[i])
+      if (Math.hypot(x - p.x, y - p.y) <= hitDist) return list[i]
     }
     return null
+  }
+
+  /** The smallest area under a point, so nested areas can each be picked. */
+  areaAt(x: number, y: number): Annotation | null {
+    const slop = AREA_HIT_SLOP * this.state.uiScale
+    let best: Annotation | null = null
+    for (const a of this.annotations) {
+      const r = a.rect
+      if (!r) continue
+      if (x < r.x - slop || y < r.y - slop || x > r.x + r.w + slop || y > r.y + r.h + slop) continue
+      if (!best || r.w * r.h < best.rect!.w * best.rect!.h) best = a
+    }
+    return best
+  }
+
+  setHoveredArea(id: number | null) {
+    if (this.state.hoveredAreaId !== id) this.update({ hoveredAreaId: id })
   }
 
   /* ——— Card layout ——— */
@@ -408,7 +565,7 @@ class Editor {
     const prev = this.state.cardSizes[id]
     if (prev && prev.w === w && prev.h === h) return
     this.update({ cardSizes: { ...this.state.cardSizes, [id]: { w, h } } })
-    this.relayoutCard(id)
+    this.relayoutAll()
   }
 
   forgetCard(id: number) {
@@ -436,60 +593,69 @@ class Editor {
     this.update({ viewScale })
   }
 
+  private cardSize(id: number) {
+    const u = this.state.uiScale
+    const size = this.state.cardSizes[id] ?? { w: CARD_WIDTH, h: CARD_FALLBACK_HEIGHT }
+    return { w: size.w * u, h: size.h * u }
+  }
+
   /** Card rect on the canvas (canvas px), from its placement and reported size. */
   cardRect(a: Annotation, placements = this.state.placements): CardRect | null {
     const p = placements[a.id]
     const base = this.state.base
     if (!p || !base) return null
-    const u = this.state.uiScale
-    const size = this.state.cardSizes[a.id] ?? { w: CARD_WIDTH, h: CARD_FALLBACK_HEIGHT }
-    return {
-      left: a.pinX + base.originX + p.dx,
-      top: a.pinY + base.originY + p.dy,
-      width: size.w * u,
-      height: size.h * u,
-    }
+    const { w, h } = this.cardSize(a.id)
+    return { left: p.x + base.originX, top: p.y + base.originY, width: w, height: h }
   }
 
-  private computePlacement(a: Annotation, placements: Record<number, CardPlacement>): CardPlacement | null {
-    const base = this.state.base
-    if (!base) return null
-    const u = this.state.uiScale
-    const size = this.state.cardSizes[a.id] ?? { w: CARD_WIDTH, h: CARD_FALLBACK_HEIGHT }
-    const others = this.annotations
-      .filter((o) => o.id !== a.id)
-      .map((o) => this.cardRect(o, placements))
-      .filter((r): r is CardRect => r !== null)
-    return placeCard({
-      pinX: a.pinX + base.originX,
-      pinY: a.pinY + base.originY,
-      width: size.w * u,
-      height: size.h * u,
-      canvasW: base.width,
-      canvasH: base.height,
-      pinGap: (PIN_RING_R + CARD_GAP) * u,
-      gap: CARD_GAP * u,
-      others,
-    })
+  /**
+   * Where cards may sit without a margin (screenshot px): the screenshot, or the
+   * whole mockup when one is on. Doesn't depend on the margin, so placing cards
+   * and sizing the margin can't feed back into each other.
+   */
+  private contentBox(): Rect {
+    const shot = this.shot
+    if (!shot) return { x: 0, y: 0, w: 0, h: 0 }
+    const m = this.state.doc.mockup
+    if (!m.enabled) return this.shotRect()
+    const l = computeMockupLayout(m, shot.naturalWidth, shot.naturalHeight, uiScaleFor(shot.naturalWidth))
+    return { x: -l.originX, y: -l.originY, w: l.totalW, h: l.totalH }
   }
 
-  private relayoutCard(id: number) {
-    const a = this.annotations.find((x) => x.id === id)
-    if (!a) return
-    const p = this.computePlacement(a, this.state.placements)
-    if (!p) return
-    const prev = this.state.placements[id]
-    if (prev && prev.side === p.side && Math.abs(prev.dx - p.dx) < 0.5 && Math.abs(prev.dy - p.dy) < 0.5) return
-    this.update({ placements: { ...this.state.placements, [id]: p } })
-  }
-
+  /** Places every card, then grows or shrinks the margin to fit them. */
   relayoutAll() {
-    const placements: Record<number, CardPlacement> = {}
-    for (const a of this.annotations) {
-      const p = this.computePlacement(a, placements)
-      if (p) placements[a.id] = p
+    const u = this.state.uiScale
+    const prev = this.state.placements
+    const items: PlaceItem[] = this.annotations.map((a) => {
+      const { w, h } = this.cardSize(a.id)
+      return {
+        id: a.id,
+        anchor: a.rect ?? { x: a.pinX, y: a.pinY, w: 0, h: 0 },
+        isArea: a.rect != null,
+        w,
+        h,
+        side: a.side,
+        prevSide: prev[a.id]?.side,
+      }
+    })
+    const bounds = this.contentBox()
+    const ring = PIN_RING_R * u
+    const gap = CARD_GAP * u
+    const placements = placeAll(items, { bounds, ring, gap })
+    if (!samePlacements(prev, placements)) this.update({ placements })
+
+    const occupied: Rect[] = []
+    for (const item of items) {
+      const p = placements[item.id]
+      occupied.push({ x: p.x, y: p.y, w: item.w, h: item.h }, pinBox(p.pinX, p.pinY, ring))
     }
-    this.update({ placements })
+    this.setMargin(marginFor(occupied, bounds, gap, space(1) * u))
+  }
+
+  private setMargin(margin: Margin) {
+    if (sameMargin(margin, this.margin)) return
+    this.margin = margin
+    if (this.shot) this.update({ base: composeBase(this.shot, this.state.doc.mockup, margin) })
   }
 
   /* ——— Blur ——— */
@@ -597,6 +763,23 @@ class Editor {
     }
     return buildExportCanvas(base, doc, placements, rects, uiScale)
   }
+}
+
+function samePlacements(a: Record<number, CardPlacement>, b: Record<number, CardPlacement>) {
+  const ka = Object.keys(a)
+  if (ka.length !== Object.keys(b).length) return false
+  return ka.every((k) => {
+    const p = a[+k]
+    const q = b[+k]
+    return (
+      q != null &&
+      p.side === q.side &&
+      Math.abs(p.x - q.x) < 0.5 &&
+      Math.abs(p.y - q.y) < 0.5 &&
+      Math.abs(p.pinX - q.pinX) < 0.5 &&
+      Math.abs(p.pinY - q.pinY) < 0.5
+    )
+  })
 }
 
 export const editor = new Editor()

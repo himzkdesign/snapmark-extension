@@ -4,6 +4,12 @@ import { ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 /**
+ * The one selected style for picker tiles (swatches, frames, shadows): a 2px ink
+ * outline with a 2px gap, so it reads on any fill without changing the tile itself.
+ */
+export const SELECTED_OUTLINE = "outline-2 outline-offset-2 outline-foreground outline-solid"
+
+/**
  * Scrub field: a slider shaped like an input. The label sits on the left, the
  * value on the right, and the fill shows where the value is in its range.
  * Click or drag anywhere to set it; arrow keys step (Shift: ×10).
@@ -161,7 +167,7 @@ export function PresetTile({
       <span
         className={cn(
           "flex h-12 w-full items-center justify-center rounded-lg bg-muted ring-1 ring-transparent transition-all duration-200 group-hover/tile:ring-foreground/15",
-          selected && "bg-background ring-2 ring-foreground group-hover/tile:ring-foreground"
+          selected && SELECTED_OUTLINE
         )}
       >
         {children}
@@ -192,7 +198,7 @@ export function Swatch({
       onClick={onSelect}
       className={cn(
         "aspect-square w-full rounded-lg ring-1 ring-foreground/10 ring-inset transition-transform duration-200 outline-none hover:scale-105 focus-visible:ring-3 focus-visible:ring-ring/50",
-        selected && "outline-2 outline-offset-2 outline-foreground outline-solid"
+        selected && SELECTED_OUTLINE
       )}
       style={{ background }}
     />

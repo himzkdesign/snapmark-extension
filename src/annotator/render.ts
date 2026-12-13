@@ -4,6 +4,7 @@
  */
 import { HALF_STEP, space } from "@/lib/spacing"
 import {
+  ANNOTATE_HANDLE_SIZE,
   ANNOTATE_RECT_RADIUS,
   BLUR_HANDLE_SIZE,
   BORDER_WIDTH_MAX,
@@ -14,12 +15,14 @@ import {
   PIN_RING_R,
   wallpaperById,
 } from "./constants"
+import { NO_MARGIN } from "./layout"
 import type {
   Annotation,
   BaseLayer,
   CardPlacement,
   DocState,
   Draft,
+  Margin,
   MockupState,
   Rect,
   Shadow,
@@ -211,16 +214,38 @@ function drawBorderFrame(
   c.stroke()
 }
 
-/** Builds the base layer: the raw screenshot, or the screenshot composited into its mockup. */
-export function composeBase(shot: HTMLImageElement, m: MockupState): BaseLayer {
+/** Margin colour around a plain screenshot, where cards that don't fit inside go. */
+export const MARGIN_FILL = "#ffffff"
+
+/**
+ * Builds the base layer: the raw screenshot, or the screenshot composited into its
+ * mockup, plus any margin the note cards need. With a mockup the background runs
+ * under the margin too, so it reads as extra padding.
+ */
+export function composeBase(shot: HTMLImageElement, m: MockupState, margin: Margin = NO_MARGIN): BaseLayer {
   const shotW = shot.naturalWidth
   const shotH = shot.naturalHeight
+  const { left: ml, top: mt, right: mr, bottom: mb } = margin
   if (!m.enabled) {
-    return { source: shot, width: shotW, height: shotH, originX: 0, originY: 0 }
+    if (ml + mt + mr + mb === 0) {
+      return { source: shot, width: shotW, height: shotH, originX: 0, originY: 0, margin }
+    }
+    const out = document.createElement("canvas")
+    out.width = shotW + ml + mr
+    out.height = shotH + mt + mb
+    const c = out.getContext("2d")!
+    c.fillStyle = MARGIN_FILL
+    c.fillRect(0, 0, out.width, out.height)
+    c.drawImage(shot, ml, mt)
+    return { source: out, width: out.width, height: out.height, originX: ml, originY: mt, margin }
   }
   const s = uiScaleFor(shotW)
   const radius = m.radius * s
-  const { totalW, totalH, originX, originY } = computeMockupLayout(m, shotW, shotH, s)
+  const layout = computeMockupLayout(m, shotW, shotH, s)
+  const totalW = layout.totalW + ml + mr
+  const totalH = layout.totalH + mt + mb
+  const originX = layout.originX + ml
+  const originY = layout.originY + mt
   const out = document.createElement("canvas")
   out.width = totalW
   out.height = totalH
@@ -251,21 +276,79 @@ export function composeBase(shot: HTMLImageElement, m: MockupState): BaseLayer {
   c.drawImage(shot, originX, originY)
   c.restore()
 
-  return { source: out, width: totalW, height: totalH, originX, originY }
+  return { source: out, width: totalW, height: totalH, originX, originY, margin }
 }
 
 /* ——— Scene ——— */
 
-function drawAnnotationRect(c: CanvasRenderingContext2D, rect: Rect, color: string) {
+/**
+ * Highlighted area. The outline sits just outside the area so it never hides what
+ * was highlighted; tiny areas get a solid outline (a dash pattern can't read there).
+ */
+function drawAnnotationRect(c: CanvasRenderingContext2D, rect: Rect, color: string, s = 1, emphasis = false) {
+  const lw = 2 * s
+  const tiny = Math.min(rect.w, rect.h) < space(2) * s
   c.save()
-  roundRectPath(c, rect.x, rect.y, rect.w, rect.h, Math.min(ANNOTATE_RECT_RADIUS, rect.w / 2, rect.h / 2))
-  c.fillStyle = hexWithAlpha(color, 0.12)
+  const o = inflateRect(rect, lw / 2)
+  const radius = Math.min(ANNOTATE_RECT_RADIUS * s, o.w / 2, o.h / 2)
+  // Fill follows the outline's inner curve so its corners don't poke past it.
+  roundRectPath(c, rect.x, rect.y, rect.w, rect.h, Math.max(0, Math.min(radius - lw / 2, rect.w / 2, rect.h / 2)))
+  c.fillStyle = hexWithAlpha(color, emphasis ? 0.2 : 0.12)
   c.fill()
+  roundRectPath(c, o.x, o.y, o.w, o.h, radius)
   c.strokeStyle = color
-  c.lineWidth = 2
-  c.setLineDash([space(1), HALF_STEP])
+  c.lineWidth = lw
+  if (!tiny) c.setLineDash([space(1) * s, HALF_STEP * s])
   c.stroke()
   c.restore()
+}
+
+const inflateRect = (r: Rect, d: number): Rect => ({ x: r.x - d, y: r.y - d, w: r.w + d * 2, h: r.h + d * 2 })
+
+export type HandleMode = "move" | "nw" | "ne" | "sw" | "se" | "n" | "s" | "w" | "e"
+
+/**
+ * Resize handles for a selected area (screenshot px). Small areas only get corner
+ * handles, pushed just outside the area, so the inside stays free for moving.
+ */
+export function areaHandles(r: Rect, s: number): [HandleMode, number, number][] {
+  const size = ANNOTATE_HANDLE_SIZE * s
+  const small = r.w < size * 4 || r.h < size * 4
+  const d = small ? size / 2 : 0
+  const corners: [HandleMode, number, number][] = [
+    ["nw", r.x - d, r.y - d],
+    ["ne", r.x + r.w + d, r.y - d],
+    ["sw", r.x - d, r.y + r.h + d],
+    ["se", r.x + r.w + d, r.y + r.h + d],
+  ]
+  if (small) return corners
+  return [
+    ...corners,
+    ["n", r.x + r.w / 2, r.y],
+    ["s", r.x + r.w / 2, r.y + r.h],
+    ["w", r.x, r.y + r.h / 2],
+    ["e", r.x + r.w, r.y + r.h / 2],
+  ]
+}
+
+function drawAreaHandles(c: CanvasRenderingContext2D, r: Rect, ox: number, oy: number, s: number) {
+  const size = ANNOTATE_HANDLE_SIZE * s
+  c.save()
+  c.fillStyle = "#ffffff"
+  c.strokeStyle = INK
+  c.lineWidth = Math.max(1, s)
+  for (const [, hx, hy] of areaHandles(r, s)) {
+    c.fillRect(hx + ox - size / 2, hy + oy - size / 2, size, size)
+    c.strokeRect(hx + ox - size / 2, hy + oy - size / 2, size, size)
+  }
+  c.restore()
+}
+
+/** Pin centre in screenshot px: stored for a point, next to its card for an area. */
+export function pinOf(a: Annotation, p: CardPlacement | undefined, ring: number): { x: number; y: number } {
+  if (!a.rect) return { x: a.pinX, y: a.pinY }
+  if (p) return { x: p.pinX, y: p.pinY }
+  return { x: a.rect.x + a.rect.w + ring, y: a.rect.y + a.rect.h / 2 }
 }
 
 /** `s` is canvas px per UI px, so pins keep the same size relative to the screenshot. */
@@ -341,14 +424,20 @@ interface SceneOptions {
     activeBlurIds: (number | null)[]
     /** Outline every blur region (only while the Blur tool is active). */
     showBlurOutlines: boolean
+    /** The annotation being edited: its area gets resize handles. */
+    selectedId: number | null
+    /** The area under the pointer, drawn a little stronger. */
+    hoveredId: number | null
   }
+  /** Where each card and area pin sits. */
+  placements: Record<number, CardPlacement>
   /** Canvas px per UI px for pins (see `uiScaleFor`). */
   uiScale?: number
 }
 
 /** Base + highlight rects + blur + (editor chrome) + pins. */
 export function drawScene(canvas: HTMLCanvasElement, opts: SceneOptions) {
-  const { base, doc, chrome, uiScale = 1 } = opts
+  const { base, doc, chrome, placements, uiScale = 1 } = opts
   const c = canvas.getContext("2d")!
   const ox = base.originX
   const oy = base.originY
@@ -356,14 +445,17 @@ export function drawScene(canvas: HTMLCanvasElement, opts: SceneOptions) {
   c.clearRect(0, 0, canvas.width, canvas.height)
   c.drawImage(base.source, 0, 0, base.width, base.height)
 
-  for (const a of doc.annotations) {
-    if (a.rect) drawAnnotationRect(c, shift(a.rect, ox, oy), categoryColor(a.category))
-  }
   for (const b of doc.blurRegions) applyBlur(c, canvas, shift(b, ox, oy), doc.blurIntensity)
+  // Largest first, so a small area inside a big one stays visible on top.
+  const areas = doc.annotations.filter((a) => a.rect).sort((p, q) => q.rect!.w * q.rect!.h - p.rect!.w * p.rect!.h)
+  for (const a of areas) {
+    const emphasis = chrome != null && (chrome.hoveredId === a.id || chrome.selectedId === a.id)
+    drawAnnotationRect(c, shift(a.rect!, ox, oy), categoryColor(a.category), uiScale, emphasis)
+  }
 
   if (chrome) {
     const d = chrome.draft
-    if (d?.kind === "annotate") drawAnnotationRect(c, shift(d.rect, ox, oy), categoryColor("UI"))
+    if (d?.kind === "annotate") drawAnnotationRect(c, shift(d.rect, ox, oy), categoryColor("UI"), uiScale)
     if (d?.kind === "blur") strokeMarquee(c, shift(d.rect, ox, oy))
     if (chrome.showBlurOutlines) {
       for (const b of doc.blurRegions) {
@@ -372,9 +464,14 @@ export function drawScene(canvas: HTMLCanvasElement, opts: SceneOptions) {
     }
   }
 
+  const ring = PIN_RING_R * uiScale
   for (const a of doc.annotations) {
-    drawPin(c, a.pinX + ox, a.pinY + oy, String(a.id), categoryColor(a.category), uiScale)
+    const pin = pinOf(a, placements[a.id], ring)
+    drawPin(c, pin.x + ox, pin.y + oy, String(a.id), categoryColor(a.category), uiScale)
   }
+
+  const selected = chrome && doc.annotations.find((a) => a.id === chrome.selectedId)
+  if (selected?.rect) drawAreaHandles(c, selected.rect, ox, oy, uiScale)
 }
 
 /**
@@ -441,13 +538,67 @@ function wrapLines(c: CanvasRenderingContext2D, text: string, maxWidth: number):
 
 /** Card metrics in CSS px; multiplied by `scale` (canvas px per CSS px). Mirrors AnnotationCard. */
 const CARD = { pad: space(2), radius: space(2), badgeH: space(3), badgePadX: space(1), gap: space(1), font: 14, lineH: 20, badgeFont: 12 }
+/** Property chips: h-6, px-2, gap-1 inside and between, text-xs, 12px swatch. */
+const CHIP = { h: space(3), padX: space(1), gap: HALF_STEP, font: 12, swatch: 12 }
 
-function measureCardHeight(c: CanvasRenderingContext2D, text: string, width: number, s: number) {
+export interface CardProperty {
+  key: "size" | "color"
+  label: string
+  value: string
+  swatch?: string
+}
+
+/** The measurements a card shows, in order (mirrors Figma's annotation properties). */
+export function cardProperties(a: Annotation): CardProperty[] {
+  const out: CardProperty[] = []
+  if (a.showSize && a.rect) {
+    out.push({ key: "size", label: "Size", value: `${Math.round(a.rect.w)} × ${Math.round(a.rect.h)}` })
+  }
+  if (a.color) out.push({ key: "color", label: "Color", value: a.color.toUpperCase(), swatch: a.color })
+  return out
+}
+
+interface ChipBox {
+  prop: CardProperty
+  x: number
+  y: number
+  w: number
+}
+
+/** Lays chips out left to right, wrapping like `flex-wrap gap-1`. Offsets from the row start. */
+function layoutChips(c: CanvasRenderingContext2D, props: CardProperty[], maxWidth: number, s: number) {
+  const boxes: ChipBox[] = []
+  let x = 0
+  let y = 0
+  for (const prop of props) {
+    c.font = `500 ${CHIP.font * s}px ${FONT_SANS}`
+    const lw = c.measureText(prop.label).width
+    c.font = `400 ${CHIP.font * s}px ${FONT_MONO}`
+    const vw = c.measureText(prop.value).width
+    const w = (CHIP.padX * 2 + CHIP.gap + (prop.swatch ? CHIP.swatch + CHIP.gap : 0)) * s + lw + vw
+    if (x > 0 && x + w > maxWidth * WRAP_TOLERANCE) {
+      x = 0
+      y += (CHIP.h + CHIP.gap) * s
+    }
+    boxes.push({ prop, x, y, w: Math.min(w, maxWidth) })
+    x += w + CHIP.gap * s
+  }
+  const height = boxes.length ? y + CHIP.h * s : 0
+  return { boxes, height }
+}
+
+function measureCardHeight(c: CanvasRenderingContext2D, a: Annotation, width: number, s: number) {
   c.save()
-  c.font = `400 ${CARD.font * s}px ${FONT_SANS}`
-  const n = wrapLines(c, text, width - CARD.pad * 2 * s).length
+  const inner = width - CARD.pad * 2 * s
+  let h = (CARD.pad * 2 + CARD.badgeH) * s
+  if (a.text.trim()) {
+    c.font = `400 ${CARD.font * s}px ${FONT_SANS}`
+    h += (CARD.gap + wrapLines(c, a.text, inner).length * CARD.lineH) * s
+  }
+  const chips = layoutChips(c, cardProperties(a), inner, s)
+  if (chips.boxes.length) h += CARD.gap * s + chips.height
   c.restore()
-  return (CARD.pad * 2 + CARD.badgeH + CARD.gap + n * CARD.lineH) * s
+  return h
 }
 
 function drawCard(c: CanvasRenderingContext2D, a: Annotation, r: CardRect, s: number) {
@@ -467,8 +618,9 @@ function drawCard(c: CanvasRenderingContext2D, a: Annotation, r: CardRect, s: nu
   // Category badge (pill)
   const label = categoryLabel(a.category)
   c.font = `500 ${CARD.badgeFont * s}px ${FONT_SANS}`
+  const inner = r.width - CARD.pad * 2 * s
   const bh = CARD.badgeH * s
-  const bw = Math.min(c.measureText(label).width + CARD.badgePadX * 2 * s, r.width - CARD.pad * 2 * s)
+  const bw = Math.min(c.measureText(label).width + CARD.badgePadX * 2 * s, inner)
   const bx = r.left + CARD.pad * s
   const by = r.top + CARD.pad * s
   c.fillStyle = color
@@ -479,13 +631,48 @@ function drawCard(c: CanvasRenderingContext2D, a: Annotation, r: CardRect, s: nu
   c.fillText(label, bx + CARD.badgePadX * s, by + bh / 2)
 
   // Body
-  c.fillStyle = "#171717"
-  c.font = `400 ${CARD.font * s}px ${FONT_SANS}`
-  c.textBaseline = "top"
-  const lines = wrapLines(c, a.text, r.width - CARD.pad * 2 * s)
-  const textTop = by + bh + CARD.gap * s
-  const leading = ((CARD.lineH - CARD.font) / 2) * s
-  lines.forEach((line, i) => c.fillText(line, bx, textTop + i * CARD.lineH * s + leading))
+  let y = by + bh
+  if (a.text.trim()) {
+    c.fillStyle = "#171717"
+    c.font = `400 ${CARD.font * s}px ${FONT_SANS}`
+    c.textBaseline = "top"
+    const lines = wrapLines(c, a.text, inner)
+    const textTop = y + CARD.gap * s
+    const leading = ((CARD.lineH - CARD.font) / 2) * s
+    lines.forEach((line, i) => c.fillText(line, bx, textTop + i * CARD.lineH * s + leading))
+    y = textTop + lines.length * CARD.lineH * s
+  }
+
+  // Property chips
+  const chips = layoutChips(c, cardProperties(a), inner, s)
+  const rowTop = y + CARD.gap * s
+  for (const { prop, x, y: cy, w } of chips.boxes) {
+    const left = bx + x
+    const top = rowTop + cy
+    const mid = top + (CHIP.h * s) / 2
+    c.fillStyle = "#f5f3f1"
+    roundRectPath(c, left, top, w, CHIP.h * s, (CHIP.h * s) / 2)
+    c.fill()
+    let tx = left + CHIP.padX * s
+    if (prop.swatch) {
+      c.beginPath()
+      c.arc(tx + (CHIP.swatch * s) / 2, mid, (CHIP.swatch * s) / 2, 0, Math.PI * 2)
+      c.fillStyle = prop.swatch
+      c.fill()
+      c.strokeStyle = "rgba(0,0,0,0.12)"
+      c.lineWidth = Math.max(1, s)
+      c.stroke()
+      tx += (CHIP.swatch + CHIP.gap) * s
+    }
+    c.textBaseline = "middle"
+    c.font = `500 ${CHIP.font * s}px ${FONT_SANS}`
+    c.fillStyle = "#777169"
+    c.fillText(prop.label, tx, mid)
+    tx += c.measureText(prop.label).width + CHIP.gap * s
+    c.font = `400 ${CHIP.font * s}px ${FONT_MONO}`
+    c.fillStyle = "#171717"
+    c.fillText(prop.value, tx, mid)
+  }
   c.restore()
 }
 
@@ -502,6 +689,11 @@ function drawConnector(c: CanvasRenderingContext2D, x1: number, y1: number, x2: 
   c.restore()
 }
 
+/** True when a note has something to show: text or a property. */
+export function hasContent(a: Annotation): boolean {
+  return a.text.trim().length > 0 || cardProperties(a).length > 0
+}
+
 /**
  * Flattened PNG: scene + connectors + simplified cards.
  * `cardRects` are in canvas px; `scale` is canvas px per UI px (see `uiScaleFor`).
@@ -516,24 +708,27 @@ export function buildExportCanvas(
   const out = document.createElement("canvas")
   out.width = base.width
   out.height = base.height
-  const annotations = doc.annotations.filter((a) => a.saved && a.text.trim())
-  drawScene(out, { base, doc: { ...doc, annotations }, uiScale: scale })
+  const annotations = doc.annotations.filter((a) => a.saved && hasContent(a))
+  drawScene(out, { base, doc: { ...doc, annotations }, placements, uiScale: scale })
   const c = out.getContext("2d")!
+  const ring = PIN_RING_R * scale
   for (const a of annotations) {
     const r0 = cardRects[a.id]
     const p = placements[a.id]
     if (!r0 || !p) continue
-    const r = { ...r0, height: Math.max(r0.height, measureCardHeight(c, a.text, r0.width, scale)) }
-    const pinX = a.pinX + base.originX
-    const pinY = a.pinY + base.originY
+    const r = { ...r0, height: Math.max(r0.height, measureCardHeight(c, a, r0.width, scale)) }
+    const pin = pinOf(a, p, ring)
+    const pinX = pin.x + base.originX
+    const pinY = pin.y + base.originY
     const end = connectorEnd(p.side, pinX, pinY, r)
     const start = connectorStart(pinX, pinY, end, scale)
     drawConnector(c, start.x, start.y, end.x, end.y, categoryColor(a.category), scale)
     drawCard(c, a, r, scale)
   }
-  // Pins on top of connectors.
+  // Pins on top of connectors and cards.
   for (const a of annotations) {
-    drawPin(c, a.pinX + base.originX, a.pinY + base.originY, String(a.id), categoryColor(a.category), scale)
+    const pin = pinOf(a, placements[a.id], ring)
+    drawPin(c, pin.x + base.originX, pin.y + base.originY, String(a.id), categoryColor(a.category), scale)
   }
   return out
 }

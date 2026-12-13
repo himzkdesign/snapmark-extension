@@ -4,21 +4,30 @@ import { Maximize, Minus, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
-import { BLUR_HANDLE_HIT, BLUR_MIN_SIZE, DRAG_THRESHOLD, PIN_HIT_DIST } from "../constants"
+import {
+  ANNOTATE_HANDLE_HIT,
+  AREA_MIN_DRAG,
+  AREA_MIN_SIDE,
+  BLUR_HANDLE_HIT,
+  BLUR_MIN_SIZE,
+  DRAG_THRESHOLD,
+  PIN_HIT_DIST,
+} from "../constants"
 import { editor, useEditor } from "../editor"
-import { blurHandlePoints, drawScene, normalizeRect } from "../render"
+import { areaHandles, blurHandlePoints, drawScene, normalizeRect, type HandleMode } from "../render"
 import type { Rect } from "../types"
 import { AnnotationLayer } from "./AnnotationLayer"
 import { BlurTrash } from "./BlurTrash"
 import { MeasureOverlay } from "./MeasureOverlay"
-
-type HandleMode = "move" | "nw" | "ne" | "sw" | "se" | "n" | "s" | "w" | "e"
 
 type Interaction =
   | { kind: "none" }
   | { kind: "pan"; cx: number; cy: number; left: number; top: number }
   | { kind: "annotate-place"; sx: number; sy: number; dragging: boolean }
   | { kind: "pin-drag"; id: number; moved: boolean }
+  /** Pressed on an area: a click selects it, a drag draws a new (nested) area. */
+  | { kind: "area-press"; id: number; sx: number; sy: number }
+  | { kind: "area-edit"; id: number; mode: HandleMode; sx: number; sy: number; start: Rect; changed: boolean }
   | { kind: "blur-draw"; sx: number; sy: number }
   | { kind: "blur-edit"; id: number; mode: HandleMode; sx: number; sy: number; start: Rect; changed: boolean }
 
@@ -61,6 +70,46 @@ function resizeRect(start: Rect, mode: HandleMode, dx: number, dy: number): Rect
   return w > BLUR_MIN_SIZE && h > BLUR_MIN_SIZE ? { x, y, w, h } : null
 }
 
+/** Which part of a selected area is under the point: a handle, the inside (move), or nothing. */
+function areaHitMode(x: number, y: number, r: Rect, s: number): HandleMode | null {
+  const handles = areaHandles(r, s)
+  const inside = x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
+  // Small areas: the inside always moves; corner handles sit just outside it.
+  if (inside && handles.length === 4) return "move"
+  for (const [mode, hx, hy] of handles) {
+    if (Math.hypot(x - hx, y - hy) <= ANNOTATE_HANDLE_HIT * s) return mode
+  }
+  return inside ? "move" : null
+}
+
+/** Moves or resizes an area; dragging an edge past the opposite one flips it. */
+function resizeArea(start: Rect, mode: HandleMode, dx: number, dy: number): Rect {
+  if (mode === "move") return { ...start, x: start.x + dx, y: start.y + dy }
+  let l = start.x
+  let t = start.y
+  let r = start.x + start.w
+  let b = start.y + start.h
+  if (mode.includes("w")) l += dx
+  if (mode.includes("e")) r += dx
+  if (mode.includes("n")) t += dy
+  if (mode.includes("s")) b += dy
+  const x = Math.min(l, r)
+  const y = Math.min(t, b)
+  return { x, y, w: Math.max(AREA_MIN_SIDE, Math.abs(r - l)), h: Math.max(AREA_MIN_SIDE, Math.abs(b - t)) }
+}
+
+/** Crops a drawn or resized area to the screenshot. */
+function cropToShot(r: Rect): Rect {
+  const a = editor.clampPoint(r.x, r.y)
+  const b = editor.clampPoint(r.x + r.w, r.y + r.h)
+  return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y }
+}
+
+/** Puts the caret back in the open note after dragging its area or pin. */
+function refocusNote(id: number) {
+  document.querySelector<HTMLTextAreaElement>(`[data-annotation-id="${id}"] textarea`)?.focus()
+}
+
 export function CanvasStage() {
   const base = useEditor((s) => s.base)
   const doc = useEditor((s) => s.doc)
@@ -69,6 +118,10 @@ export function CanvasStage() {
   const selectedBlurId = useEditor((s) => s.selectedBlurId)
   const tool = useEditor((s) => s.tool)
   const zoom = useEditor((s) => s.zoom)
+  const placements = useEditor((s) => s.placements)
+  const editingId = useEditor((s) => s.editingId)
+  const hoveredAreaId = useEditor((s) => s.hoveredAreaId)
+  const uiScale = useEditor((s) => s.uiScale)
   const [area, setArea] = useState({ w: 0, h: 0 })
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -85,12 +138,19 @@ export function CanvasStage() {
     drawScene(canvas, {
       base,
       doc,
-      chrome: { draft, activeBlurIds: [hoveredBlurId, selectedBlurId], showBlurOutlines: tool === "blur" },
-      uiScale: editor.getState().uiScale,
+      placements,
+      chrome: {
+        draft,
+        activeBlurIds: [hoveredBlurId, selectedBlurId],
+        showBlurOutlines: tool === "blur",
+        selectedId: tool === "annotate" ? editingId : null,
+        hoveredId: tool === "annotate" ? hoveredAreaId : null,
+      },
+      uiScale,
     })
     const w = canvas.getBoundingClientRect().width
     if (w) editor.setViewScale(w / canvas.width)
-  }, [base, doc, draft, hoveredBlurId, selectedBlurId, tool])
+  }, [base, doc, draft, hoveredBlurId, selectedBlurId, tool, placements, editingId, hoveredAreaId, uiScale])
 
   // Track on-screen scale (window resizes, sidebar changes…).
   useEffect(() => {
@@ -159,10 +219,18 @@ export function CanvasStage() {
     if (s.tool === "hand") {
       cursor = act.kind === "pan" ? "grabbing" : "grab"
     } else if (s.tool === "annotate") {
-      const pin = editor.pinAt(x, y, PIN_HIT_DIST * s.uiScale)
+      const u = s.uiScale
+      const pin = editor.pinAt(x, y, PIN_HIT_DIST * u)
+      const editing = s.doc.annotations.find((a) => a.id === s.editingId)
       if (act.kind === "pin-drag") cursor = "grabbing"
-      else if (pin && (s.editingId == null || pin.id === s.editingId)) cursor = "grab"
-      else cursor = s.editingId == null ? "crosshair" : "default"
+      else if (act.kind === "area-edit") cursor = act.mode === "move" ? "grabbing" : CURSORS[act.mode]
+      else if (editing) {
+        const mode = editing.rect ? areaHitMode(x, y, editing.rect, u) : null
+        if (mode) cursor = CURSORS[mode]
+        else cursor = pin?.id === editing.id ? "grab" : "default"
+      } else if (pin) cursor = "grab"
+      else if (editor.areaAt(x, y)) cursor = "pointer"
+      else cursor = editor.onShot(x, y) ? "crosshair" : "default"
     } else if (s.tool === "blur") {
       if (act.kind === "blur-edit") cursor = CURSORS[act.mode]
       else {
@@ -187,15 +255,30 @@ export function CanvasStage() {
       ev.currentTarget.setPointerCapture(ev.pointerId)
       interaction.current = { kind: "pan", cx: ev.clientX, cy: ev.clientY, left: el.scrollLeft, top: el.scrollTop }
     } else if (s.tool === "annotate") {
-      const hit = editor.pinAt(p.x, p.y, PIN_HIT_DIST * s.uiScale)
-      if (s.editingId != null && hit?.id !== s.editingId) return
-      ev.currentTarget.setPointerCapture(ev.pointerId)
-      if (hit) {
-        if (hit.saved) editor.startEditing(hit.id)
-        interaction.current = { kind: "pin-drag", id: hit.id, moved: false }
-      } else {
-        interaction.current = { kind: "annotate-place", sx: p.x, sy: p.y, dragging: false }
+      const u = s.uiScale
+      const hit = editor.pinAt(p.x, p.y, PIN_HIT_DIST * u)
+      const editing = s.doc.annotations.find((a) => a.id === s.editingId)
+      const editArea = (id: number, rect: Rect, mode: HandleMode) => {
+        interaction.current = { kind: "area-edit", id, mode, sx: p.x, sy: p.y, start: rect, changed: false }
       }
+      if (editing) {
+        // While a note is open, only it can be changed: its pin, area and handles.
+        const mode = editing.rect ? areaHitMode(p.x, p.y, editing.rect, u) : null
+        if (editing.rect && mode) editArea(editing.id, editing.rect, mode)
+        else if (hit?.id === editing.id && editing.rect) editArea(editing.id, editing.rect, "move")
+        else if (hit?.id === editing.id) interaction.current = { kind: "pin-drag", id: editing.id, moved: false }
+        else return
+      } else if (hit) {
+        editor.startEditing(hit.id)
+        if (hit.rect) editArea(hit.id, hit.rect, "move")
+        else interaction.current = { kind: "pin-drag", id: hit.id, moved: false }
+      } else {
+        const area = ev.altKey ? null : editor.areaAt(p.x, p.y)
+        if (area) interaction.current = { kind: "area-press", id: area.id, sx: p.x, sy: p.y }
+        else if (editor.onShot(p.x, p.y)) interaction.current = { kind: "annotate-place", sx: p.x, sy: p.y, dragging: false }
+        else return
+      }
+      ev.currentTarget.setPointerCapture(ev.pointerId)
     } else if (s.tool === "blur") {
       ev.currentTarget.setPointerCapture(ev.pointerId)
       const r = editor.blurAt(p.x, p.y)
@@ -232,9 +315,27 @@ export function CanvasStage() {
         }
         break
       }
+      case "area-press": {
+        // Dragging from inside an area draws a new area there (e.g. a button inside a card).
+        if (Math.hypot(p.x - act.sx, p.y - act.sy) <= DRAG_THRESHOLD) break
+        interaction.current = { kind: "annotate-place", sx: act.sx, sy: act.sy, dragging: true }
+        editor.setHoveredArea(null)
+        editor.setDraft({ kind: "annotate", rect: cropToShot(normalizeRect(act.sx, act.sy, p.x, p.y)) })
+        break
+      }
       case "annotate-place": {
         if (!act.dragging && Math.hypot(p.x - act.sx, p.y - act.sy) > DRAG_THRESHOLD) act.dragging = true
-        if (act.dragging) editor.setDraft({ kind: "annotate", rect: normalizeRect(act.sx, act.sy, p.x, p.y) })
+        if (act.dragging) editor.setDraft({ kind: "annotate", rect: cropToShot(normalizeRect(act.sx, act.sy, p.x, p.y)) })
+        break
+      }
+      case "area-edit": {
+        const dx = p.x - act.sx
+        const dy = p.y - act.sy
+        if (!act.changed && Math.hypot(dx, dy) <= DRAG_THRESHOLD / 2) break
+        act.changed = true
+        const next = resizeArea(act.start, act.mode, dx, dy)
+        // Moving keeps the size (slides along the edge); resizing crops at the edge.
+        editor.setArea(act.id, act.mode === "move" ? next : cropToShot(next))
         break
       }
       case "pin-drag":
@@ -253,6 +354,7 @@ export function CanvasStage() {
         break
       }
       case "none":
+        if (s.tool === "annotate") editor.setHoveredArea(editor.areaAt(p.x, p.y)?.id ?? null)
         if (s.tool === "blur") editor.setHoveredBlur(editor.blurAt(p.x, p.y)?.id ?? null)
         if (s.tool === "measure") {
           cancelAnimationFrame(measureFrame.current)
@@ -272,24 +374,29 @@ export function CanvasStage() {
     const p = toDoc(ev)
 
     switch (act.kind) {
+      case "area-press":
+        if (!cancelled) editor.startEditing(act.id)
+        break
       case "annotate-place": {
         editor.setDraft(null)
         if (cancelled) break
-        const base = editor.getState().base!
-        if (act.dragging) {
-          const r = normalizeRect(act.sx, act.sy, p.x, p.y)
-          if (r.w < BLUR_MIN_SIZE || r.h < BLUR_MIN_SIZE) break
-          // Pin goes on the rect edge facing the canvas centre.
-          const midX = base.width / 2 - base.originX
-          const onLeftHalf = r.x + r.w / 2 < midX
-          editor.addAnnotation(onLeftHalf ? r.x + r.w : r.x, r.y + r.h / 2, r)
+        const r = cropToShot(normalizeRect(act.sx, act.sy, p.x, p.y))
+        // A tiny drag is a click that wobbled: drop a pin. A thin one (a divider, a
+        // border) still makes an area, at least AREA_MIN_SIDE px thick.
+        if (act.dragging && Math.max(r.w, r.h) >= AREA_MIN_DRAG) {
+          editor.addAnnotation(0, 0, editor.clampArea(r, AREA_MIN_SIDE))
         } else {
           editor.addAnnotation(act.sx, act.sy, null)
         }
         break
       }
+      case "area-edit":
+        editor.endAreaEdit(act.id, act.changed)
+        refocusNote(act.id)
+        break
       case "pin-drag":
         editor.endPinDrag(act.id, act.moved)
+        refocusNote(act.id)
         break
       case "blur-draw": {
         editor.setDraft(null)
@@ -310,6 +417,7 @@ export function CanvasStage() {
     const to = ev.relatedTarget
     const toTrash = to instanceof Element && to.closest("[data-blur-trash]")
     if (s.tool === "blur" && !toTrash) editor.setHoveredBlur(null)
+    if (s.tool === "annotate") editor.setHoveredArea(null)
     if (s.tool === "measure") {
       cancelAnimationFrame(measureFrame.current)
       editor.setMeasure({ hover: null })

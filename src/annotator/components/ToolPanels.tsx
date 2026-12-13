@@ -18,9 +18,9 @@ import {
   WALLPAPERS,
 } from "../constants"
 import { editor, useEditor } from "../editor"
-import { clampBorderWidth } from "../render"
+import { cardProperties, clampBorderWidth } from "../render"
 import type { Device, Shadow } from "../types"
-import { PanelSection, PresetTile, ScrubField, Swatch } from "./controls"
+import { PanelSection, PresetTile, ScrubField, SELECTED_OUTLINE, Swatch } from "./controls"
 
 /* ——— Building blocks ——— */
 
@@ -57,7 +57,10 @@ export function AnnotatePanel() {
 
   return (
     <>
-      <Hint>Click to drop a pin and add a note. Drag to highlight an area.</Hint>
+      <Hint>
+        Click to drop a pin, or drag to highlight an area. Click an area to edit it, then drag it or its handles.
+        Drag a card to move it to another side. Hold <Kbd>⌥</Kbd> to drop a pin inside an area.
+      </Hint>
       <Separator />
       <Section label={saved.length ? `Notes · ${saved.length}` : "Notes"}>
         {saved.length === 0 ? (
@@ -83,7 +86,9 @@ export function AnnotatePanel() {
                   >
                     {a.id}
                   </span>
-                  <span className="line-clamp-2 min-w-0 text-sm leading-6 break-words">{a.text}</span>
+                  <span className="line-clamp-2 min-w-0 text-sm leading-6 break-words">
+                    {a.text || cardProperties(a).map((p) => `${p.label} ${p.value}`).join(" · ")}
+                  </span>
                 </button>
               </li>
             ))}
@@ -166,7 +171,7 @@ function CustomColor({ value }: { value: string }) {
       title="Custom colour"
       className={cn(
         "relative flex aspect-square w-full cursor-pointer items-center justify-center rounded-lg ring-1 ring-foreground/10 ring-inset transition-transform duration-200 hover:scale-105 focus-within:ring-3 focus-within:ring-ring/50",
-        isCustom && "outline-2 outline-offset-2 outline-foreground outline-solid"
+        isCustom && SELECTED_OUTLINE
       )}
       style={{
         background: isCustom ? value : "conic-gradient(from 180deg, #f87171, #facc15, #4ade80, #60a5fa, #c084fc, #f87171)",

@@ -33,6 +33,15 @@ export const PIN_R = 16
 export const PIN_RING_R = 20
 export const PIN_HIT_DIST = 24
 export const ANNOTATE_RECT_RADIUS = 8
+/** Area resize handles and their hit radius (UI px, × uiScale). */
+export const ANNOTATE_HANDLE_SIZE = 8
+export const ANNOTATE_HANDLE_HIT = 12
+/** Extra reach around an area when clicking it, so tiny areas stay easy to hit (UI px). */
+export const AREA_HIT_SLOP = 4
+/** A drag shorter than this (screenshot px, longest side) drops a pin instead of an area. */
+export const AREA_MIN_DRAG = 8
+/** Smallest area side (screenshot px), so a perfectly straight drag still makes an area. */
+export const AREA_MIN_SIDE = 2
 export const DRAG_THRESHOLD = 4
 
 /* Cards (CSS px) */

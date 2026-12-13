@@ -23,8 +23,8 @@ export function AnnotationLayer() {
           const p = placements[a.id]
           const r = editor.cardRect(a)
           if (!p || !r) return null
-          const pinX = a.pinX + base.originX
-          const pinY = a.pinY + base.originY
+          const pinX = p.pinX + base.originX
+          const pinY = p.pinY + base.originY
           const end = connectorEnd(p.side, pinX, pinY, r)
           const start = connectorStart(pinX, pinY, end, u)
           return (
