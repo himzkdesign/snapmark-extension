@@ -126,3 +126,10 @@
     cursor: pointer;
   }
 }
+
+/* Editor workspace: warm canvas with a faint dot grid (16px, on the 8pt grid). */
+@utility bg-dots {
+  background-color: var(--canvas);
+  background-image: radial-gradient(color-mix(in oklch, var(--foreground) 14%, transparent) 1px, transparent 1.5px);
+  background-size: 16px 16px;
+}

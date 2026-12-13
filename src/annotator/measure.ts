@@ -1,4 +1,4 @@
-/** Measure tool: flood-fill region detection on the original screenshot pixels. */
+/** Measure tool: flood-fill region detection on the original screenshot pixels. Also samples colours for notes. */
 import { MEASURE_TOLERANCE } from "./constants"
 import type { Rect } from "./types"
 
@@ -73,4 +73,51 @@ export class PixelBuffer {
     this.last = { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 }
     return this.last
   }
+
+  /** Hex colour of the pixel at (x, y), clamped to the image. */
+  colorAt(x: number, y: number): string {
+    const px = Math.max(0, Math.min(this.width - 1, Math.floor(x)))
+    const py = Math.max(0, Math.min(this.height - 1, Math.floor(y)))
+    const i = (py * this.width + px) * 4
+    return toHex(this.data[i], this.data[i + 1], this.data[i + 2])
+  }
+
+  /**
+   * The most common colour in an area (its background, usually), as hex. Colours are
+   * bucketed (4 bits a channel) and the winning bucket is averaged; large areas are
+   * sampled on a grid of about 40 000 points.
+   */
+  dominantColor(r: Rect): string {
+    const x0 = Math.max(0, Math.floor(r.x))
+    const y0 = Math.max(0, Math.floor(r.y))
+    const x1 = Math.min(this.width, Math.ceil(r.x + r.w))
+    const y1 = Math.min(this.height, Math.ceil(r.y + r.h))
+    if (x1 <= x0 || y1 <= y0) return this.colorAt(r.x, r.y)
+    const step = Math.max(1, Math.floor(Math.sqrt(((x1 - x0) * (y1 - y0)) / 40_000)))
+    const buckets = new Map<number, [number, number, number, number]>()
+    let best: [number, number, number, number] | null = null
+    for (let y = y0; y < y1; y += step) {
+      for (let x = x0; x < x1; x += step) {
+        const i = (y * this.width + x) * 4
+        if (this.data[i + 3] < 8) continue
+        const red = this.data[i]
+        const green = this.data[i + 1]
+        const blue = this.data[i + 2]
+        const key = ((red >> 4) << 8) | ((green >> 4) << 4) | (blue >> 4)
+        let b = buckets.get(key)
+        if (!b) buckets.set(key, (b = [0, 0, 0, 0]))
+        b[0] += red
+        b[1] += green
+        b[2] += blue
+        b[3] += 1
+        if (!best || b[3] > best[3]) best = b
+      }
+    }
+    if (!best) return this.colorAt(r.x, r.y)
+    return toHex(best[0] / best[3], best[1] / best[3], best[2] / best[3])
+  }
+}
+
+function toHex(r: number, g: number, b: number): string {
+  return "#" + [r, g, b].map((n) => Math.round(n).toString(16).padStart(2, "0")).join("")
 }

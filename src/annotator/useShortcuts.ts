@@ -25,6 +25,22 @@ export function useShortcuts() {
         void downloadPng()
         return
       }
+      // Zoom: ⌘+ / ⌘− / ⌘0 (instead of zooming the whole page).
+      if (mod && (key === "=" || key === "+")) {
+        e.preventDefault()
+        editor.zoomBy(1.25)
+        return
+      }
+      if (mod && (key === "-" || key === "_")) {
+        e.preventDefault()
+        editor.zoomBy(1 / 1.25)
+        return
+      }
+      if (mod && key === "0") {
+        e.preventDefault()
+        editor.setZoom(null)
+        return
+      }
       if (isTypingTarget(e.target)) return
 
       if (mod && key === "z") {
@@ -63,6 +79,27 @@ export function useShortcuts() {
       if ((e.key === "Delete" || e.key === "Backspace") && s.tool === "blur" && s.selectedBlurId != null) {
         e.preventDefault()
         editor.removeBlur(s.selectedBlurId)
+        return
+      }
+      // The open note (outside its text field): Delete removes it, arrows nudge it (Shift: 10px).
+      if (s.tool === "annotate" && s.editingId != null) {
+        if (e.key === "Delete" || e.key === "Backspace") {
+          e.preventDefault()
+          editor.deleteAnnotation(s.editingId)
+          return
+        }
+        const step = e.shiftKey ? 10 : 1
+        const delta: Record<string, [number, number]> = {
+          ArrowLeft: [-step, 0],
+          ArrowRight: [step, 0],
+          ArrowUp: [0, -step],
+          ArrowDown: [0, step],
+        }
+        const d = delta[e.key]
+        if (d) {
+          e.preventDefault()
+          editor.nudge(s.editingId, d[0], d[1])
+        }
       }
     }
     window.addEventListener("keydown", onKeyDown)

@@ -11,18 +11,28 @@ export interface Rect {
 
 /**
  * Annotation pins, highlight rects and blur regions are stored in *screenshot*
- * space (0,0 = top-left of the captured image). The mockup frame only shifts
- * where the screenshot sits on the canvas, so document coordinates never change
- * when the frame does.
+ * space (0,0 = top-left of the captured image). The mockup frame and the card
+ * margin only shift where the screenshot sits on the canvas, so document
+ * coordinates never change when they do.
+ *
+ * An annotation is either a pin (a point, `rect` null) or an area. An area's pin
+ * is not stored: it sits just outside the area, on the side facing its card.
  */
 export interface Annotation {
   id: number
+  /** The pin, for point annotations. For areas, the area's centre (unused). */
   pinX: number
   pinY: number
   category: Category
   text: string
   saved: boolean
   rect: Rect | null
+  /** Side the user dragged the card to, or null to place it automatically. */
+  side: CardSide | null
+  /** Show the area's width × height in the card. */
+  showSize: boolean
+  /** A colour shown in the card (hex), or null. */
+  color: string | null
 }
 
 export interface BlurRegion extends Rect {
@@ -53,11 +63,23 @@ export interface DocState {
 
 export type CardSide = "right" | "left" | "bottom" | "top"
 
-/** Card position relative to its pin, in canvas pixels. */
+/** Where a card and its pin sit, in screenshot px (the card may lie outside the screenshot). */
 export interface CardPlacement {
   side: CardSide
-  dx: number
-  dy: number
+  /** Card top-left. */
+  x: number
+  y: number
+  /** Pin centre. */
+  pinX: number
+  pinY: number
+}
+
+/** Extra room around the canvas for cards that don't fit inside it (canvas px). */
+export interface Margin {
+  left: number
+  top: number
+  right: number
+  bottom: number
 }
 
 export interface BaseLayer {
@@ -67,6 +89,8 @@ export interface BaseLayer {
   /** Where the screenshot's top-left sits on the canvas. */
   originX: number
   originY: number
+  /** Room added around the screenshot (or mockup) for note cards. */
+  margin: Margin
 }
 
 export interface MeasureState {

@@ -47,7 +47,7 @@ function StartPanel({ status }: { status: "empty" | "error" }) {
   const Icon = status === "error" ? TriangleAlert : ImagePlus
   return (
     <div
-      className="flex flex-1 items-center justify-center bg-canvas p-10"
+      className="flex flex-1 items-center justify-center p-8"
       onDragOver={(e) => {
         e.preventDefault()
         setOver(true)
@@ -61,7 +61,7 @@ function StartPanel({ status }: { status: "empty" | "error" }) {
     >
       <div
         className={cn(
-          "flex w-full max-w-md flex-col items-center gap-6 rounded-3xl border-2 border-dashed border-border bg-background p-10 text-center transition-colors",
+          "flex w-full max-w-md animate-in flex-col items-center gap-6 rounded-3xl border-2 border-dashed border-border bg-background p-10 text-center shadow-sm transition-colors duration-300 fade-in-0 zoom-in-95",
           over && "border-foreground/40 bg-muted"
         )}
       >
@@ -129,12 +129,12 @@ export function App() {
     <TooltipProvider delayDuration={300}>
       <div className="flex h-screen flex-col overflow-hidden bg-background">
         <TopBar />
-        <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 flex-1 gap-4 bg-dots p-4">
           <ToolSidebar />
           {status === "ready" ? (
             <CanvasStage />
           ) : status === "loading" ? (
-            <div className="flex flex-1 items-center justify-center bg-canvas">
+            <div className="flex flex-1 items-center justify-center">
               <Spinner className="size-6 text-muted-foreground" />
             </div>
           ) : (
