@@ -38,7 +38,7 @@ function Section({ label, htmlFor, children }: { label: string; htmlFor?: string
   )
 }
 
-/** Selected state uses the Snappd violet tint, like the active tool. */
+/** Selected state uses solid ink, like the active tool. */
 const optionItem =
   "flex-1 data-[state=on]:border-selected-border data-[state=on]:bg-selected data-[state=on]:text-selected-foreground"
 

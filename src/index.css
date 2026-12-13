@@ -1,13 +1,15 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
+@import "@fontsource-variable/inter";
 @import "@fontsource-variable/geist-mono";
 
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Snappd design tokens — shadcn/ui (radix-nova, neutral) + Snappd violet accent.
+ * Snappd design tokens — shadcn/ui (radix-nova) on the warm "stone" neutrals,
+ * monochrome: near-black primary on a warm off-white, Inter for UI text.
+ * Values follow ElevenLabs' measured palette (#fdfcfc / #f5f3f1 / #777169 / black).
  *
  * 8pt system: every padding / margin / gap is 0, 4px (half-step) or a multiple of 8px.
  * Tailwind's spacing unit is 4px, so use steps 0, 1, 2, 4, 6, 8, 10, 12, 14, 16…
@@ -16,7 +18,7 @@
 
 @theme inline {
   --font-heading: var(--font-sans);
-  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;
 
   --color-ring: var(--ring);
@@ -55,57 +57,58 @@
 :root {
   --radius: 0.5rem;
 
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  /* Snappd violet (#6d28d9 ≈ violet-700) */
-  --primary: oklch(0.491 0.27 292.581);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  /* Warm off-white page, white cards, near-black ink */
+  --background: #fdfcfc;
+  --foreground: #0c0a09;
+  --card: #ffffff;
+  --card-foreground: #0c0a09;
+  --popover: #ffffff;
+  --popover-foreground: #0c0a09;
+  --primary: #0c0a09;
+  --primary-foreground: #fdfcfc;
+  --secondary: #f5f3f1;
+  --secondary-foreground: #0c0a09;
+  --muted: #f5f3f1;
+  --muted-foreground: #777169;
+  --accent: #f5f3f1;
+  --accent-foreground: #0c0a09;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.606 0.25 292.717);
+  --border: #e7e5e4;
+  --input: #e7e5e4;
+  --ring: #a59f97;
 
   /* App surfaces */
-  --canvas: oklch(0.975 0 0);
-  --selected: oklch(0.969 0.016 293.756);
-  --selected-border: oklch(0.894 0.057 293.283);
-  --selected-foreground: var(--primary);
+  --canvas: #f5f3f1;
+  /* Active tool / chosen option: solid ink, like a pressed black pill */
+  --selected: #0c0a09;
+  --selected-border: #0c0a09;
+  --selected-foreground: #fdfcfc;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.606 0.25 292.717);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --background: #0c0a09;
+  --foreground: #fdfcfc;
+  --card: #1c1917;
+  --card-foreground: #fdfcfc;
+  --popover: #1c1917;
+  --popover-foreground: #fdfcfc;
+  --primary: #fdfcfc;
+  --primary-foreground: #0c0a09;
+  --secondary: #292524;
+  --secondary-foreground: #fdfcfc;
+  --muted: #292524;
+  --muted-foreground: #a59f97;
+  --accent: #292524;
+  --accent-foreground: #fdfcfc;
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.702 0.183 293.541);
+  --border: rgb(255 255 255 / 10%);
+  --input: rgb(255 255 255 / 15%);
+  --ring: #777169;
 
-  --canvas: oklch(0.145 0 0);
-  --selected: oklch(0.283 0.141 291.089 / 40%);
-  --selected-border: oklch(0.491 0.27 292.581 / 50%);
-  --selected-foreground: oklch(0.811 0.111 293.571);
+  --canvas: #0c0a09;
+  --selected: #fdfcfc;
+  --selected-border: #fdfcfc;
+  --selected-foreground: #0c0a09;
 }
 
 @layer base {

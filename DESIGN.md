@@ -13,18 +13,32 @@ The CLI copies the source into the repo, so a new component may use off-grid ste
 
 Components used: Button, Input, Textarea, Slider, Toggle / ToggleGroup, HoverCard (tool flyouts), DropdownMenu (category picker), Tooltip, Separator, Label, Kbd, Badge, Spinner, Sonner (toasts).
 
+## Brand
+
+**Logo:** a dark squircle with two crop corners and a pair of eyes, so the screenshot frame becomes a friendly face. The source is `src/assets/logo.svg`; use it in the UI through `<Logo />` (`src/components/Logo.tsx`). The toolbar icons in `public/icons` (16, 48 and 128px) are rendered from the same SVG. The 128px icon has 8px of transparent padding.
+
+**Type:** Inter (`@fontsource-variable/inter`) for all UI text and for text drawn into exports. Geist Mono for numbers and code.
+
+**Shape:** buttons are pills (`rounded-full`). Flyouts and cards use 16px corners, menus 12px, and inputs and toggles 8px.
+
 ## Color
 
-shadcn's neutral palette, with Snappd violet as the brand color.
+Monochrome on shadcn's warm "stone" neutrals: near-black ink on a warm off-white. The values follow ElevenLabs' measured palette. There is no hue accent; emphasis comes from solid ink.
 
-| Token | Use |
-| --- | --- |
-| `primary` | Snappd violet `#6d28d9`. Primary buttons, focus ring, slider fill |
-| `selected` / `selected-border` / `selected-foreground` | Active tool, selected toggle options |
-| `canvas` | Workspace behind the screenshot |
-| `muted-foreground` | Hints, labels, inactive tools |
+| Token | Value | Use |
+| --- | --- | --- |
+| `background` | `#fdfcfc` | Page background |
+| `card` / `popover` | `#ffffff` | Flyouts, menus, cards |
+| `foreground` / `primary` | `#0c0a09` | Text, primary buttons, slider fill |
+| `muted` / `secondary` / `accent` / `canvas` | `#f5f3f1` | Hover fills, secondary surfaces, workspace behind the screenshot |
+| `muted-foreground` | `#777169` | Hints, labels, inactive tools |
+| `border` / `input` | `#e7e5e4` | Dividers, field outlines |
+| `ring` | `#a59f97` | Focus ring |
+| `selected` / `selected-border` / `selected-foreground` | `#0c0a09` on `#fdfcfc` | Active tool, selected toggle options (solid ink) |
 
-The popup uses the `.dark` theme. The annotator uses the light theme.
+The popup and the annotator both use the light theme. A `.dark` theme is defined but not used yet.
+
+On the canvas, selections (blur regions, drafts) use a two-tone dashed outline, white under ink, so they stay visible on light and dark screenshots.
 
 Annotation category colors (UI green, Copy blue, Bug pink, Question orange) are content colors, defined in `src/annotator/constants.ts`.
 

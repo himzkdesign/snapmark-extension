@@ -42,7 +42,7 @@ export function ToolSidebar() {
                 aria-keyshortcuts={TOOL_SHORTCUTS[t.id].toLowerCase()}
                 onClick={() => editor.setTool(t.id)}
                 className={cn(
-                  "flex min-h-14 w-full flex-col items-center justify-center gap-1 rounded-lg border border-transparent p-2 text-xs font-medium text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+                  "flex min-h-14 w-full flex-col items-center justify-center gap-1 rounded-xl border border-transparent p-2 text-xs font-medium text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
                   active &&
                     "border-selected-border bg-selected text-selected-foreground hover:bg-selected hover:text-selected-foreground"
                 )}

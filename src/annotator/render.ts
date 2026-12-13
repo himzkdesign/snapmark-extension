@@ -24,9 +24,22 @@ import type {
   Shadow,
 } from "./types"
 
-export const FONT_SANS = '"Geist Variable", ui-sans-serif, system-ui, sans-serif'
+export const FONT_SANS = '"Inter Variable", ui-sans-serif, system-ui, sans-serif'
 export const FONT_MONO = '"Geist Mono Variable", ui-monospace, monospace'
-const ACCENT = "#6d28d9"
+const INK = "#0c0a09"
+
+/** Two-tone dashed outline (white under ink) so selections read on any screenshot. */
+function strokeMarquee(c: CanvasRenderingContext2D, r: Rect, alpha = 1) {
+  c.save()
+  c.globalAlpha = alpha
+  c.lineWidth = 2
+  c.strokeStyle = "#ffffff"
+  c.strokeRect(r.x, r.y, r.w, r.h)
+  c.setLineDash([space(1), HALF_STEP])
+  c.strokeStyle = INK
+  c.strokeRect(r.x, r.y, r.w, r.h)
+  c.restore()
+}
 
 /* ——— Geometry helpers ——— */
 
@@ -272,12 +285,10 @@ function applyBlur(c: CanvasRenderingContext2D, source: HTMLCanvasElement, r: Re
 }
 
 function drawBlurChrome(c: CanvasRenderingContext2D, r: Rect, active: boolean) {
+  strokeMarquee(c, r, active ? 1 : 0.6)
   c.save()
-  c.setLineDash([space(1), HALF_STEP])
-  c.strokeStyle = active ? ACCENT : "rgba(109,40,217,0.5)"
+  c.strokeStyle = INK
   c.lineWidth = 2
-  c.strokeRect(r.x, r.y, r.w, r.h)
-  c.setLineDash([])
   if (active) {
     const s = BLUR_HANDLE_SIZE
     c.fillStyle = "#ffffff"
@@ -332,15 +343,7 @@ export function drawScene(canvas: HTMLCanvasElement, opts: SceneOptions) {
   if (chrome) {
     const d = chrome.draft
     if (d?.kind === "annotate") drawAnnotationRect(c, shift(d.rect, ox, oy), categoryColor("UI"))
-    if (d?.kind === "blur") {
-      c.save()
-      c.setLineDash([space(1), HALF_STEP])
-      c.strokeStyle = ACCENT
-      c.lineWidth = 2
-      const r = shift(d.rect, ox, oy)
-      c.strokeRect(r.x, r.y, r.w, r.h)
-      c.restore()
-    }
+    if (d?.kind === "blur") strokeMarquee(c, shift(d.rect, ox, oy))
     for (const b of doc.blurRegions) {
       drawBlurChrome(c, shift(b, ox, oy), chrome.activeBlurIds.includes(b.id))
     }

@@ -1,6 +1,7 @@
 import { CircleHelp, Copy, Download, Redo2, Undo2 } from "lucide-react"
 import { toast } from "sonner"
 
+import { Logo } from "@/components/Logo"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
@@ -81,7 +82,10 @@ export function TopBar() {
 
   return (
     <header className="flex h-14 shrink-0 items-center border-b bg-background px-4">
-      <span className="text-sm font-semibold tracking-tight">Snappd</span>
+      <div className="flex items-center gap-2">
+        <Logo className="size-6" />
+        <span className="text-sm font-semibold tracking-tight">Snappd</span>
+      </div>
       <TopDivider />
       <Input
         value={filename}

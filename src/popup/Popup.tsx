@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { AppWindow, ScrollText } from "lucide-react"
 
+import { Logo } from "@/components/Logo"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
@@ -37,10 +38,12 @@ export function Popup() {
 
   return (
     <div className="flex w-72 flex-col gap-4 bg-background p-4 text-foreground">
-      <header className="flex items-center justify-between">
-        <span className="font-mono text-sm font-medium tracking-wide text-muted-foreground">
-          Snappd
-        </span>
+      <header className="flex items-center gap-2">
+        <Logo className="size-8" />
+        <div className="flex flex-col">
+          <span className="text-sm leading-5 font-semibold tracking-tight">Snappd</span>
+          <span className="text-xs leading-4 text-muted-foreground">Capture and annotate</span>
+        </div>
       </header>
 
       <Separator />

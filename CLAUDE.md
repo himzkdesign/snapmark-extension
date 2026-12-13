@@ -20,7 +20,8 @@ The owner wants GitHub to always hold the latest working version. Do not wait to
 
 - Use shadcn/ui components (`npx shadcn@latest add <name>`), then bring their spacing onto the grid.
 - 8pt spacing: padding, margin and gap must be 0, 4px or a multiple of 8px. Control heights are 24, 32, 40 or 48px. `npm run lint:spacing` enforces this and runs inside `npm run build`.
-- Colors: shadcn neutral palette, with Snappd violet `#6d28d9` as `primary`.
+- Colors: monochrome on shadcn's warm stone neutrals: `#fdfcfc` background, `#f5f3f1` surfaces, `#777169` muted text, near-black `#0c0a09` as `primary`. No hue accent.
+- Type: Inter for UI, Geist Mono for numbers. Buttons are pills. The logo is `src/assets/logo.svg` (use `<Logo />`).
 
 ## Commands
 
