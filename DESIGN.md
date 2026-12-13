@@ -23,7 +23,7 @@ Components used: Button, Input, Textarea, Slider, Toggle / ToggleGroup, Dropdown
 
 ## Color
 
-Monochrome on shadcn's warm "stone" neutrals: near-black ink on a warm off-white. The values follow ElevenLabs' measured palette. There is no hue accent; emphasis comes from solid ink.
+Monochrome on shadcn's warm "stone" neutrals: near-black ink on a warm off-white. There is no hue accent; emphasis comes from solid ink.
 
 | Token | Value | Use |
 | --- | --- | --- |

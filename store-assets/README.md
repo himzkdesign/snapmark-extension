@@ -7,7 +7,7 @@
 | `1-hero.png` … `5-present.png` | Screenshots (1280 × 800) |
 | `promo-small-440x280.png` | Small promo tile |
 
-The style follows ElevenLabs' marketing: grainy, motion-blurred colour fields, a large regular-weight Inter headline and real product UI floating on top.
+The style: grainy, motion-blurred colour fields, a large regular-weight Inter headline and real product UI floating on top.
 
 ## How they're made
 

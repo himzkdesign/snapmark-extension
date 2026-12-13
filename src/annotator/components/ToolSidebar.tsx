@@ -20,7 +20,7 @@ const GAP = 8 // px, gap-2
 const TILE_TOP = (ITEM - 60) / 2 // where the icon tile starts inside an item
 
 /**
- * Floating tool rail, Canva-style: each tool is an icon tile with its label below.
+ * Floating tool rail: each tool is an icon tile with its label below.
  * Hover tints the tile; the selected tool's tile is solid ink (a highlight that
  * slides between tools) and its label turns dark and bold.
  */

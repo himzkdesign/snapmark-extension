@@ -1,4 +1,4 @@
-// Grainy, motion-blurred colour fields (the look of ElevenLabs' marketing cards), drawn on <canvas data-field="name">.
+// Grainy, motion-blurred colour fields, drawn on <canvas data-field="name">.
 // Seeded, so every render is identical.
 
 const FIELDS = {

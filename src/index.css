@@ -9,7 +9,7 @@
 /*
  * Snappd design tokens — shadcn/ui (radix-nova) on the warm "stone" neutrals,
  * monochrome: near-black primary on a warm off-white, Inter for UI text.
- * Values follow ElevenLabs' measured palette (#fdfcfc / #f5f3f1 / #777169 / black).
+ * Palette: #fdfcfc background, #f5f3f1 surfaces, #777169 muted text, near-black ink.
  *
  * 8pt system: every padding / margin / gap is 0, 4px (half-step) or a multiple of 8px.
  * Tailwind's spacing unit is 4px, so use steps 0, 1, 2, 4, 6, 8, 10, 12, 14, 16…
