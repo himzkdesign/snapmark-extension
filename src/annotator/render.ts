@@ -322,6 +322,8 @@ interface SceneOptions {
   chrome?: {
     draft: Draft | null
     activeBlurIds: (number | null)[]
+    /** Outline every blur region (only while the Blur tool is active). */
+    showBlurOutlines: boolean
   }
 }
 
@@ -344,8 +346,10 @@ export function drawScene(canvas: HTMLCanvasElement, opts: SceneOptions) {
     const d = chrome.draft
     if (d?.kind === "annotate") drawAnnotationRect(c, shift(d.rect, ox, oy), categoryColor("UI"))
     if (d?.kind === "blur") strokeMarquee(c, shift(d.rect, ox, oy))
-    for (const b of doc.blurRegions) {
-      drawBlurChrome(c, shift(b, ox, oy), chrome.activeBlurIds.includes(b.id))
+    if (chrome.showBlurOutlines) {
+      for (const b of doc.blurRegions) {
+        drawBlurChrome(c, shift(b, ox, oy), chrome.activeBlurIds.includes(b.id))
+      }
     }
   }
 

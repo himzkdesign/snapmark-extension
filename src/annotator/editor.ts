@@ -5,10 +5,11 @@
 import { useSyncExternalStore } from "react"
 
 import {
-  clearScreenshot,
+  claimScreenshot,
   LEGACY_STORAGE_KEYS,
   loadScreenshot,
-  saveScreenshot,
+  loadTabScreenshot,
+  purgeClosedTabs,
   type StoredScreenshot,
 } from "@/lib/screenshot-idb"
 import { defaultExportFilename } from "@/lib/filename"
@@ -81,7 +82,8 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   })
 }
 
-async function readCapture(): Promise<StoredScreenshot | null> {
+/** A new capture from the popup, or one handed over by a v1 build. */
+async function readPendingCapture(): Promise<StoredScreenshot | null> {
   const row = await loadScreenshot()
   if (row) return row
   // v1 builds handed screenshots over through chrome.storage.local.
@@ -90,8 +92,31 @@ async function readCapture(): Promise<StoredScreenshot | null> {
   if (typeof dataUrl !== "string") return null
   const type = legacy[LEGACY_STORAGE_KEYS[1]] === "fullpage" ? "fullpage" : "visible"
   await chrome.storage.local.remove([...LEGACY_STORAGE_KEYS]).catch(() => {})
-  await saveScreenshot(dataUrl, type).catch(() => {})
   return { dataUrl, type }
+}
+
+async function currentTabId(): Promise<number | null> {
+  try {
+    return (await chrome.tabs.getCurrent())?.id ?? null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * This tab's screenshot: the one it already holds (after a reload), otherwise the
+ * pending capture, which it then claims. Also purges screenshots of closed tabs.
+ */
+async function readCapture(tabId: number | null): Promise<StoredScreenshot | null> {
+  if (tabId == null) return readPendingCapture()
+  const tabs = await chrome.tabs.query({}).catch(() => [])
+  await purgeClosedTabs(tabs.map((t) => t.id).filter((id): id is number => id != null)).catch(() => {})
+  const pending = await readPendingCapture()
+  if (pending) {
+    await claimScreenshot(tabId, pending).catch(() => {})
+    return pending
+  }
+  return loadTabScreenshot(tabId)
 }
 
 class Editor {
@@ -119,6 +144,7 @@ class Editor {
   private index = -1
   private nextBlurId = 1
   private loadStarted = false
+  private tabId: number | null = null
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn)
@@ -159,27 +185,50 @@ class Editor {
     if (this.loadStarted) return
     this.loadStarted = true
     try {
-      const capture = await readCapture()
+      this.tabId = await currentTabId()
+      const capture = await readCapture(this.tabId)
       if (!capture) {
         this.update({ status: "empty" })
         return
       }
-      await clearScreenshot().catch(() => {})
-      const img = await loadImage(capture.dataUrl)
-      await Promise.all([
-        document.fonts.load(`700 12px ${FONT_SANS}`),
-        document.fonts.load(`400 14px ${FONT_SANS}`),
-        document.fonts.load(`500 12px ${FONT_MONO}`),
-      ]).catch(() => {})
-      this.shot = img
-      const base = composeBase(img, initialDoc.mockup)
-      this.history = [initialDoc]
-      this.index = 0
-      this.update({ status: "ready", base, doc: initialDoc })
+      await this.open(capture.dataUrl)
     } catch (err) {
       console.error("[Snappd] could not load screenshot", err)
       this.update({ status: "error" })
     }
+  }
+
+  /** Opens an image the user dropped, pasted or picked, and keeps it for reloads. */
+  async openImage(dataUrl: string) {
+    this.update({ status: "loading" })
+    try {
+      await this.open(dataUrl)
+      if (this.tabId != null) await claimScreenshot(this.tabId, { dataUrl, type: "visible" }).catch(() => {})
+    } catch (err) {
+      console.error("[Snappd] could not open image", err)
+      this.update({ status: "error" })
+    }
+  }
+
+  private async open(dataUrl: string) {
+    const img = await loadImage(dataUrl)
+    await Promise.all([
+      document.fonts.load(`700 12px ${FONT_SANS}`),
+      document.fonts.load(`400 14px ${FONT_SANS}`),
+      document.fonts.load(`500 12px ${FONT_MONO}`),
+    ]).catch(() => {})
+    this.shot = img
+    this.pixels = null
+    this.history = [initialDoc]
+    this.index = 0
+    this.update({ status: "ready", base: composeBase(img, initialDoc.mockup), doc: initialDoc })
+    this.syncHistoryFlags()
+  }
+
+  /** True when closing the tab would throw work away. */
+  hasWork(): boolean {
+    const d = this.state.doc
+    return d.annotations.some((a) => a.saved) || d.blurRegions.length > 0 || d.mockup.enabled
   }
 
   setFilename(filename: string) {
@@ -457,6 +506,15 @@ class Editor {
         hoveredBlurId: this.state.hoveredBlurId === id ? null : this.state.hoveredBlurId,
         selectedBlurId: this.state.selectedBlurId === id ? null : this.state.selectedBlurId,
       }
+    )
+    this.commit()
+  }
+
+  removeAllBlur() {
+    if (this.state.doc.blurRegions.length === 0) return
+    this.setDoc(
+      { ...this.state.doc, blurRegions: [] },
+      { hoveredBlurId: null, selectedBlurId: null }
     )
     this.commit()
   }

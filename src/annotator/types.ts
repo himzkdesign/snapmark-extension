@@ -1,4 +1,4 @@
-export type Tool = "select" | "annotate" | "blur" | "measure" | "mockup"
+export type Tool = "hand" | "annotate" | "blur" | "measure" | "mockup"
 
 export type Category = "" | "UI" | "Copy" | "Bug" | "Question"
 

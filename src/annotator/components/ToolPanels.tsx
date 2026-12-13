@@ -1,4 +1,4 @@
-import { RotateCcw } from "lucide-react"
+import { MessageSquarePlus, RotateCcw, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -10,6 +10,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
 import {
   BACKGROUND_OPTIONS,
+  categoryColor,
   BLUR_MAX,
   BLUR_MIN,
   BORDER_WIDTH_MAX,
@@ -128,26 +129,69 @@ function RangeField({
 
 /* ——— Panels ——— */
 
-export function SelectPanel() {
-  return <Hint>Neutral mode: look around the screenshot without adding pins or regions.</Hint>
+export function HandPanel() {
+  return <Hint>Drag to scroll around the screenshot without adding pins or regions.</Hint>
+}
+
+function focusNote(id: number) {
+  editor.startEditing(id)
+  document.querySelector(`[data-annotation-id="${id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" })
 }
 
 export function AnnotatePanel() {
+  const notes = useEditor((s) => s.doc.annotations)
+  const editingId = useEditor((s) => s.editingId)
+  const saved = notes.filter((a) => a.saved)
+
   return (
-    <div className="flex flex-col gap-2">
+    <>
       <Hint>Click to drop a pin and add a note. Drag to highlight an area.</Hint>
-      <Hint className="flex items-center gap-1">
-        <Kbd>↵</Kbd> save <span className="px-1">·</span> <Kbd>⇧</Kbd>
-        <Kbd>↵</Kbd> new line <span className="px-1">·</span> <Kbd>Esc</Kbd> cancel
-      </Hint>
-    </div>
+      <Separator />
+      <Section label={saved.length ? `Notes · ${saved.length}` : "Notes"}>
+        {saved.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed p-4 text-center">
+            <MessageSquarePlus className="size-5 text-muted-foreground" />
+            <Hint>Your notes will show up here.</Hint>
+          </div>
+        ) : (
+          <ul className="-mx-2 flex flex-col">
+            {saved.map((a) => (
+              <li key={a.id}>
+                <button
+                  type="button"
+                  onClick={() => focusNote(a.id)}
+                  className={cn(
+                    "flex w-full items-start gap-2 rounded-lg p-2 text-left outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+                    editingId === a.id && "bg-muted"
+                  )}
+                >
+                  <span
+                    className="flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
+                    style={{ backgroundColor: categoryColor(a.category) }}
+                  >
+                    {a.id}
+                  </span>
+                  <span className="line-clamp-2 min-w-0 text-sm leading-6 break-words">{a.text}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+    </>
   )
 }
 
 export function BlurPanel() {
   const intensity = useEditor((s) => s.doc.blurIntensity)
+  const count = useEditor((s) => s.doc.blurRegions.length)
   return (
     <>
+      <Hint>
+        Drag over anything sensitive to blur it. Drag a region to move it or its corners to resize. <Kbd>Del</Kbd>{" "}
+        removes the selected region.
+      </Hint>
+      <Separator />
       <Section label="Intensity" htmlFor="blur-intensity">
         <RangeField
           id="blur-intensity"
@@ -158,9 +202,16 @@ export function BlurPanel() {
           onCommit={() => editor.commit()}
         />
       </Section>
-      <Hint>
-        Drag to create a blur region. Hover to move or resize. <Kbd>Del</Kbd> removes the selected region.
-      </Hint>
+      <Separator />
+      <div className="flex min-h-6 items-center justify-between gap-2">
+        <Hint>{count === 0 ? "No blurred regions yet" : `${count} blurred region${count === 1 ? "" : "s"}`}</Hint>
+        {count > 0 && (
+          <Button variant="ghost" size="xs" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => editor.removeAllBlur()}>
+            <Trash2 />
+            Remove all
+          </Button>
+        )}
+      </div>
     </>
   )
 }
@@ -168,7 +219,8 @@ export function BlurPanel() {
 export function MeasurePanel() {
   return (
     <Hint>
-      Hover to inspect regions. Click to pin element A, then B to see the spacing. <Kbd>Esc</Kbd> resets.
+      Hover to see an element's size. Click one element, then another, to measure the space between them.{" "}
+      <Kbd>Esc</Kbd> starts over.
     </Hint>
   )
 }

@@ -1,9 +1,10 @@
 import { useEffect } from "react"
 
 import { editor } from "./editor"
+import { copyPng, downloadPng } from "./exportActions"
 import type { Tool } from "./types"
 
-const TOOL_KEYS: Record<string, Tool> = { v: "select", a: "annotate", b: "blur", d: "measure", m: "mockup" }
+const TOOL_KEYS: Record<string, Tool> = { h: "hand", a: "annotate", b: "blur", d: "measure", m: "mockup" }
 
 /** True when the key press belongs to a text field or an open menu, not the canvas. */
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -16,14 +17,26 @@ function isTypingTarget(target: EventTarget | null): boolean {
 export function useShortcuts() {
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if (isTypingTarget(e.target)) return
       const key = e.key.toLowerCase()
       const mod = e.metaKey || e.ctrlKey
+      // ⌘S downloads from anywhere, even while typing, instead of saving the page.
+      if (mod && key === "s" && !e.shiftKey) {
+        e.preventDefault()
+        void downloadPng()
+        return
+      }
+      if (isTypingTarget(e.target)) return
 
       if (mod && key === "z") {
         e.preventDefault()
         if (e.shiftKey) editor.redo()
         else editor.undo()
+        return
+      }
+      // ⌘C copies the image, unless the user selected text to copy.
+      if (mod && key === "c" && !e.shiftKey && !window.getSelection()?.toString()) {
+        e.preventDefault()
+        void copyPng()
         return
       }
       if (mod && key === "y") {

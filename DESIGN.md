@@ -11,7 +11,7 @@ npm run lint:spacing   # then bring its spacing onto the grid
 
 The CLI copies the source into the repo, so a new component may use off-grid steps such as `px-2.5` or `gap-1.5`. Fix those before using it. The spacing check fails the build until you do.
 
-Components used: Button, Input, Textarea, Slider, Toggle / ToggleGroup, HoverCard (tool flyouts), DropdownMenu (category picker), Tooltip, Separator, Label, Kbd, Badge, Spinner, Sonner (toasts).
+Components used: Button, Input, Textarea, Slider, Toggle / ToggleGroup, DropdownMenu (category picker), Tooltip, Separator, Label, Kbd, Badge, Spinner, Sonner (toasts).
 
 ## Brand
 
@@ -19,7 +19,7 @@ Components used: Button, Input, Textarea, Slider, Toggle / ToggleGroup, HoverCar
 
 **Type:** Inter (`@fontsource-variable/inter`) for all UI text and for text drawn into exports. Geist Mono for numbers and code.
 
-**Shape:** buttons are pills (`rounded-full`). Flyouts and cards use 16px corners, menus 12px, and inputs and toggles 8px.
+**Shape:** buttons are pills (`rounded-full`). Cards and the start panel use 16px or larger corners, menus 12px, and inputs and toggles 8px.
 
 ## Color
 
@@ -28,7 +28,7 @@ Monochrome on shadcn's warm "stone" neutrals: near-black ink on a warm off-white
 | Token | Value | Use |
 | --- | --- | --- |
 | `background` | `#fdfcfc` | Page background |
-| `card` / `popover` | `#ffffff` | Flyouts, menus, cards |
+| `card` / `popover` | `#ffffff` | Menus, note cards |
 | `foreground` / `primary` | `#0c0a09` | Text, primary buttons, slider fill |
 | `muted` / `secondary` / `accent` / `canvas` | `#f5f3f1` | Hover fills, secondary surfaces, workspace behind the screenshot |
 | `muted-foreground` | `#777169` | Hints, labels, inactive tools |
@@ -56,7 +56,7 @@ Not allowed: `0.5`, `1.5`, `2.5`, `3`, `3.5`, `5`, `7` and other odd steps.
 
 **Control sizes:** 24 (`xs`), 32 (`sm`), 40 (`default`), 48 (`lg`). Icons are 16px, or 20px in the sidebar rail. Other sizes stay on the 4pt grid.
 
-**App chrome:** top bar 56px, sidebar rail 88px, flyouts 256px wide (320px for Mockup) with 16px padding, workspace padding 40px.
+**App chrome:** top bar 56px, tool rail 88px on the left, inspector 288px on the right (56px header, 16px padding), workspace padding 40px. The inspector shows the active tool's hint and options. It is hidden, and the rail disabled, until an image is open.
 
 **Canvas and export:** use `space()` and `HALF_STEP` from `src/lib/spacing.ts`. This covers pins (32px with a 40px ring), card padding (16px), the browser frame's toolbar (48px), mockup padding (24 / 48 / 80px) and shadow offsets.
 
