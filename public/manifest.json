@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Snappd",
-  "version": "2.0.0",
-  "description": "Capture and annotate any webpage.",
+  "name": "Snappd (formerly SnapMark) – Screenshot & Annotate",
+  "version": "2.0.1",
+  "description": "Screenshot any webpage, annotate it with notes, blur private info and share. Free and private, no account. Formerly SnapMark.",
   "permissions": [
     "activeTab",
     "scripting",
@@ -14,6 +14,7 @@
   ],
   "action": {
     "default_popup": "popup.html",
+    "default_title": "Snappd",
     "default_icon": {
       "16": "icons/icon-16.png",
       "48": "icons/icon-48.png",
