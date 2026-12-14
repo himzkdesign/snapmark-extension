@@ -1,6 +1,6 @@
 # Snappd
 
-A Chrome extension (Manifest V3) for capturing and annotating screenshots: numbered note pins, blur, spacing measurement and device-frame mockups, exported as a PNG.
+Formerly SnapMark. A Chrome extension (Manifest V3) for capturing and annotating screenshots: numbered note pins, blur, spacing measurement and device-frame mockups, exported as a PNG.
 
 Built with React 19, Vite, Tailwind CSS v4 and [shadcn/ui](https://ui.shadcn.com) (radix-nova style), on an 8pt spacing system. See [DESIGN.md](DESIGN.md).
 
